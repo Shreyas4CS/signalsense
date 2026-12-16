@@ -8,7 +8,7 @@
 <!-- Browser tab icon: put coggy-icon.png in the "logos" folder (change the name here if it is .ico / .svg / .jpg) -->
 <link rel="icon" type="image/png" href="logos/coggy-icon.png">
 <link rel="apple-touch-icon" href="logos/coggy-icon.png">
-<meta name="description" content="SignalSense: teach an AI to see toy vehicles, hear horns and run a smart traffic signal on Arduino UNO R4 over Bluetooth. Designed and developed by CognoSpace.">
+<meta name="description" content="SignalSense: teach an AI to see toy vehicles, hear horns and run a smart traffic signal on an ESP32 over Bluetooth. Designed and developed by CognoSpace.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
 <style>
@@ -749,7 +749,7 @@ canvas.spark{width:100%;height:64px;display:block;margin-top:12px;border-radius:
         <span class="pill-tag"><i><span class="mini-light" style="display:flex;flex-direction:column;gap:2px"><b style="width:5px;height:5px;border-radius:50%;background:#F04A5A"></b><b style="width:5px;height:5px;border-radius:50%;background:#FFB020"></b><b style="width:5px;height:5px;border-radius:50%;background:#22B573"></b></span></i>An AI + IoT activity by CognoSpace</span>
         <h1><span class="grad">SignalSense</span></h1>
         <h2 class="sub">Build a traffic signal that can <span class="ul">see and hear<svg viewBox="0 0 100 12" preserveAspectRatio="none"><path d="M3 8 Q 30 2 50 7 T 97 5" fill="none" stroke="#FFB020" stroke-width="5" stroke-linecap="round"/></svg></span></h2>
-        <p class="lead">Teach an AI to spot your toy vehicles and hear honking horns. Draw the stop line, set your own traffic rules, and watch an Arduino signal with real gates react when someone jumps the red light.</p>
+        <p class="lead">Teach an AI to spot your toy vehicles and hear honking horns. Draw the stop line, set your own traffic rules, and watch an ESP32 signal with real gates react when someone jumps the red light.</p>
         <div class="cta">
           <button class="btn pri lg" data-go="lab">Open the lab <svg><use href="#i-arrow"/></svg></button>
           <a class="btn lg" href="#how">See how it works</a>
@@ -813,7 +813,7 @@ canvas.spark{width:100%;height:64px;display:block;margin-top:12px;border-radius:
         <div class="cstep reveal"><div class="ic" style="background:var(--blue-s);color:var(--blue-d)"><svg><use href="#i-road"/></svg></div><div class="n">STEP 2</div><h3>Road line</h3><p>Take a photo of the road and tap two points to mark the stop line.</p></div>
         <div class="cstep reveal"><div class="ic" style="background:var(--lilac-s);color:var(--lilac-d)"><svg><use href="#i-wave"/></svg></div><div class="n">STEP 3</div><h3>Sounds</h3><p>Record short clips of horns, sirens and plain background noise.</p></div>
         <div class="cstep reveal"><div class="ic" style="background:var(--teal-s);color:var(--teal-d)"><svg><use href="#i-brain"/></svg></div><div class="n">STEP 4</div><h3>Train the AI</h3><p>Pick KNN or a Neural Network, train it, and check its accuracy.</p></div>
-        <div class="cstep reveal"><div class="ic" style="background:var(--red-s);color:var(--red-d)"><svg><use href="#i-signal"/></svg></div><div class="n">GO LIVE</div><h3>Smart signal</h3><p>The AI watches the road, the Arduino runs the lights, gates and display.</p></div>
+        <div class="cstep reveal"><div class="ic" style="background:var(--red-s);color:var(--red-d)"><svg><use href="#i-signal"/></svg></div><div class="n">GO LIVE</div><h3>Smart signal</h3><p>The AI watches the road, the ESP32 runs the lights, gates and display.</p></div>
       </div>
     </div>
   </section>
@@ -862,9 +862,9 @@ canvas.spark{width:100%;height:64px;display:block;margin-top:12px;border-radius:
 
   <section class="block" id="kit" style="padding-top:20px">
     <div class="wrap">
-      <div class="sec-head reveal"><span class="eyebrow">What you need</span><h2>On the table</h2><p>A small road, some toy vehicles and a few parts on an Arduino.</p></div>
+      <div class="sec-head reveal"><span class="eyebrow">What you need</span><h2>On the table</h2><p>A small road, some toy vehicles and a few parts on an ESP32.</p></div>
       <div class="kit">
-        <div class="kpart reveal"><i style="background:var(--blue-s);color:var(--blue-d)"><svg><use href="#i-chip"/></svg></i><div><b>Arduino UNO R4 WiFi</b><span>Talks to this page over Bluetooth LE.</span></div></div>
+        <div class="kpart reveal"><i style="background:var(--blue-s);color:var(--blue-d)"><svg><use href="#i-chip"/></svg></i><div><b>ESP32 Dev Board</b><span>Talks to this page over Bluetooth LE.</span></div></div>
         <div class="kpart reveal"><i style="background:var(--green-s);color:var(--green-d)"><svg><use href="#i-gate"/></svg></i><div><b>2 servo motors</b><span>Main gate follows the signal, the cross gate does the opposite.</span></div></div>
         <div class="kpart reveal"><i style="background:var(--red-s);color:var(--red-d)"><svg><use href="#i-bulb"/></svg></i><div><b>3 LEDs</b><span>Red, yellow and green traffic lights.</span></div></div>
         <div class="kpart reveal"><i style="background:var(--sun-s);color:var(--sun-d)"><svg><use href="#i-hash"/></svg></i><div><b>4-digit display</b><span>TM1637 module shows the seconds left.</span></div></div>
@@ -879,7 +879,7 @@ canvas.spark{width:100%;height:64px;display:block;margin-top:12px;border-radius:
     <span class="bub" style="width:70px;height:70px;right:10%;top:24%;animation-delay:-2s"></span>
     <span class="bub" style="width:180px;height:180px;right:24%;bottom:-70px;animation-delay:-4s"></span>
     <h2>Ready to build a smarter road?</h2>
-    <p>Line up your toy vehicles, power up the Arduino and start with Step 1.</p>
+    <p>Line up your toy vehicles, power up the ESP32 and start with Step 1.</p>
     <button class="btn lg" data-go="lab">Open the lab <svg><use href="#i-arrow"/></svg></button>
   </div>
 
@@ -890,7 +890,7 @@ canvas.spark{width:100%;height:64px;display:block;margin-top:12px;border-radius:
         <div>
           <div class="brand"><span class="logo"><img src="logos/logo1.png" alt="Logo 1" onerror="logoFail(this,'logo1.png')"></span><i></i><span class="logo"><img src="logos/logo2.png" alt="Logo 2" onerror="logoFail(this,'logo2.png')"></span></div>
           <p>SignalSense is an AI + IoT learning activity. Students teach a traffic signal to see, hear and follow rules they write themselves.</p>
-          <div class="f-badges"><span>Computer Vision</span><span>Machine Learning</span><span>Sound AI</span><span>IoT</span><span>Arduino</span></div>
+          <div class="f-badges"><span>Computer Vision</span><span>Machine Learning</span><span>Sound AI</span><span>IoT</span><span>ESP32</span></div>
         </div>
         <div><h4>Activity</h4><ul><li><a href="#how">How it works</a></li><li><a href="#modes2">Two modes</a></li><li><a href="#ai">The AI</a></li><li><a href="#rules">Your rules</a></li><li><a href="#kit">The kit</a></li></ul></div>
         <div><h4>You will learn</h4><ul><li>Collecting &amp; labelling data</li><li>KNN vs neural networks</li><li>Object tracking</li><li>Sound in decibels</li><li>Rules that control hardware</li></ul></div>
@@ -917,7 +917,7 @@ canvas.spark{width:100%;height:64px;display:block;margin-top:12px;border-radius:
         <button role="tab" data-mode="live" aria-selected="false"><span class="n"><svg><use href="#i-signal"/></svg></span>Live mode</button>
       </div>
       <div class="nav-right">
-        <button class="chip" id="bleBtn" data-s="off" title="Connect to Arduino UNO R4 over Bluetooth"><span class="dot"></span><svg><use href="#i-bt"/></svg><span id="bleTxt">Connect Arduino</span></button>
+        <button class="chip" id="bleBtn" data-s="off" title="Connect to ESP32 over Bluetooth"><span class="dot"></span><svg><use href="#i-bt"/></svg><span id="bleTxt">Connect ESP32</span></button>
         <button class="iconbtn gear" id="setBtn" title="Settings & rules" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
         <button class="iconbtn" data-go="home" title="Home page" aria-label="Home"><svg><use href="#i-home"/></svg></button>
         <button class="btn danger sm hide-sm" id="forgetBtn" title="Delete all trained data"><svg><use href="#i-trash"/></svg>Forget data</button>
@@ -1160,7 +1160,14 @@ canvas.spark{width:100%;height:64px;display:block;margin-top:12px;border-radius:
         <p class="hint" style="margin-top:8px">“Longest allowed” stops rules from making a light last forever. A red light can never be stretched beyond this.</p>
       </div>
       <div class="spane" id="sp-gate">
-        <p class="hint" style="margin-bottom:12px"><b>Gate 1</b> follows the signal: open on green/yellow, closed on red. <b>Gate 2</b> does the opposite (or the same, if you choose). Set the servo angles and press Test to try them on the Arduino.</p>
+        <p class="hint" style="margin-bottom:12px"><b>Gate 1</b> follows the signal: open on green/yellow, closed on red. <b>Gate 2</b> does the opposite (or the same, if you choose). Set the servo angles and press Test to try them on the ESP32.</p>
+        <div class="sec" style="margin-bottom:14px">
+          <h4>Default angles</h4>
+          <div class="field" style="--c:var(--green)"><label><i></i>Default open</label><input type="range" min="0" max="180" data-set="servoDef.open" style="--c:var(--green)"><span class="val"></span></div>
+          <div class="field" style="--c:var(--red)"><label><i></i>Default closed</label><input type="range" min="0" max="180" data-set="servoDef.close" style="--c:var(--red)"><span class="val"></span></div>
+          <div class="row" style="margin-top:8px"><button class="btn sm" data-act="applyServoDef">Apply defaults to all gates</button></div>
+          <p class="hint">Used when you press "Reset" on a gate or "Apply defaults to all gates". Press Save &amp; send to update the ESP32.</p>
+        </div>
         <div class="gcards" id="gcards"></div>
       </div>
       <div class="spane" id="sp-sense">
@@ -1191,7 +1198,7 @@ canvas.spark{width:100%;height:64px;display:block;margin-top:12px;border-radius:
         <p class="hint" style="margin-top:14px" id="dataStats"></p>
       </div>
     </div>
-    <footer><span class="hint" style="margin-right:auto" id="setNote">Changes are saved in this browser. Press the button to send them to the Arduino.</span><button class="btn" data-close>Close</button><button class="btn pri" data-act="saveSettings"><svg><use href="#i-check"/></svg>Save &amp; send to Arduino</button></footer>
+    <footer><span class="hint" style="margin-right:auto" id="setNote">Changes are saved in this browser. Press the button to send them to the ESP32.</span><button class="btn" data-close>Close</button><button class="btn pri" data-act="saveSettings"><svg><use href="#i-check"/></svg>Save &amp; send to ESP32</button></footer>
   </div>
 </div>
 
@@ -1241,7 +1248,7 @@ canvas.spark{width:100%;height:64px;display:block;margin-top:12px;border-radius:
                + MediaPipe ImageEmbedder (MobileNet-V3) turns each box into numbers
                → KNN or a small Neural Network decides which vehicle it is
    Sound AI  : frequency-band fingerprint from the mic → KNN or Neural Network
-   Arduino   : UNO R4 WiFi over Bluetooth LE (see SignalSense_R4.ino)
+   ESP32     : ESP32 over Bluetooth LE (see the ESP32 .ino sketch)
    ===================================================================== */
 
 /* ---------- Bluetooth UUIDs (must match the .ino) ---------- */
@@ -1272,6 +1279,7 @@ function defaultSettings(){
       {name:'Main gate',  open:90, close:0, mode:'main'},
       {name:'Cross gate', open:90, close:0, mode:'reverse'}
     ],
+    servoDef:{open:90, close:0},
     sound:{calib:100, gate:50},
     det:{minScore:35, simThresh:55, maxBoxes:5, anyObject:true, autoAlign:true, motion:true, useJudge:true, jumpMode:'both'}
   };
@@ -2027,8 +2035,8 @@ function renderS(){
 }
 
 /* =====================================================================
-   SIGNAL – simulator (when no Arduino) + status from Arduino
-   Commands (same text goes to the Arduino over BLE):
+   SIGNAL – simulator (when no ESP32) + status from ESP32
+   Commands (same text goes to the ESP32 over BLE):
      CFG,green,yellow,red,max   SRV,i,open,close,mode(0 main/1 reverse)
      ADD,R|G,sec   GO,R|Y|G   RUN,0|1   TST,i,angle   SAVE   HELLO
    Status back:  S,<R|Y|G>,<seconds left>,<paused 0|1>
@@ -2094,7 +2102,7 @@ function renderHud(){
 }
 
 /* =====================================================================
-   BLUETOOTH LE – Arduino UNO R4 WiFi
+   BLUETOOTH LE – ESP32
    ===================================================================== */
 const BLE = {
   dev:null, cmd:null, stat:null, connected:false, q:Promise.resolve(),
@@ -2108,10 +2116,10 @@ const BLE = {
       this.cmd = await svc.getCharacteristic(BLE_CMD); this.stat = await svc.getCharacteristic(BLE_STAT);
       await this.stat.startNotifications();
       this.stat.addEventListener('characteristicvaluechanged', e => onStatus(new TextDecoder().decode(e.target.value)));
-      this.connected = true; Sim.stop(); setChip('on', this.dev.name||'Arduino connected');
-      $('#sigSrc').textContent='Arduino'; $('#sigSrc').className='badge ok';
+      this.connected = true; Sim.stop(); setChip('on', this.dev.name||'ESP32 connected');
+      $('#sigSrc').textContent='ESP32'; $('#sigSrc').className='badge ok';
       pushConfig(false); this.write('HELLO');
-      toast('Arduino connected over Bluetooth 🎉', 'ok'); logEv('🔗 Arduino connected', 'var(--blue)');
+      toast('ESP32 connected over Bluetooth 🎉', 'ok'); logEv('🔗 ESP32 connected', 'var(--blue)');
     } catch(e){ console.warn(e); setChip('off'); if (e.name!=='NotFoundError') toast('Could not connect: '+e.message, 'bad'); }
   },
   write(s){ this.q = this.q.then(async()=>{ if (!this.connected || !this.cmd) return; try{ const d=new TextEncoder().encode(s); if (this.cmd.writeValueWithResponse) await this.cmd.writeValueWithResponse(d); else await this.cmd.writeValue(d); await sleep(20); } catch(e){ console.warn('BLE write', s, e); } }); return this.q; },
@@ -2120,10 +2128,10 @@ const BLE = {
     if (!this.connected) return; this.connected=false; setChip('off');
     $('#sigSrc').textContent='Simulator'; $('#sigSrc').className='badge';
     Sim.phase=Sig.state; Sim.start=Date.now(); Sim.end=Date.now()+Sig.remain*1000; Sim.paused=Sig.paused; Sim.left=Sig.remain*1000; Sim.begin();
-    toast('Arduino disconnected – using the on-screen simulator.', 'warn'); logEv('⚠️ Arduino disconnected', 'var(--sun)');
+    toast('ESP32 disconnected – using the on-screen simulator.', 'warn'); logEv('⚠️ ESP32 disconnected', 'var(--sun)');
   }
 };
-function setChip(s, txt){ const c=$('#bleBtn'); c.dataset.s=s; $('#bleTxt').textContent = txt || (s==='on'?'Connected':'Connect Arduino'); }
+function setChip(s, txt){ const c=$('#bleBtn'); c.dataset.s=s; $('#bleTxt').textContent = txt || (s==='on'?'Connected':'Connect ESP32'); }
 function pushConfig(save){
   const T=S.settings.timing; send(`CFG,${T.green},${T.yellow},${T.red},${T.maxPhase}`);
   S.settings.servos.forEach((s,i)=>send(`SRV,${i},${s.open},${s.close},${i===0||s.mode==='main'?0:1}`));
@@ -2542,7 +2550,7 @@ async function trainAll(silent){
    ===================================================================== */
 const getP = (o,p) => p.split('.').reduce((a,k)=>a[k], o);
 const setP = (o,p,v) => { const ks=p.split('.'), last=ks.pop(); ks.reduce((a,k)=>a[k], o)[last]=v; };
-const fmt = {'timing.green':v=>v+' s','timing.yellow':v=>v+' s','timing.red':v=>v+' s','timing.maxPhase':v=>v+' s','sound.calib':v=>'+'+v,'sound.gate':v=>v+' dB','det.minScore':v=>v+'%','det.simThresh':v=>v+'%','det.maxBoxes':v=>v};
+const fmt = {'timing.green':v=>v+' s','timing.yellow':v=>v+' s','timing.red':v=>v+' s','timing.maxPhase':v=>v+' s','sound.calib':v=>'+'+v,'sound.gate':v=>v+' dB','det.minScore':v=>v+'%','det.simThresh':v=>v+'%','det.maxBoxes':v=>v,'servoDef.open':v=>v+'°','servoDef.close':v=>v+'°'};
 function paintRange(r){ const p=(r.value-r.min)/(r.max-r.min)*100; r.style.setProperty('--p', p+'%'); }
 function renderSettings(){
   $$('[data-set]').forEach(el=>{ const v=getP(S.settings, el.dataset.set); if (el.type==='checkbox') el.checked=!!v; else { el.value=v; paintRange(el); const val=el.parentElement.querySelector('.val'); if (val) val.textContent=(fmt[el.dataset.set]||String)(v); } });
@@ -2557,6 +2565,7 @@ function renderGateCards(){
     <div class="lbl"><span style="color:var(--green-d)">Open angle</span><b>${s.open}°</b></div><input type="range" min="0" max="180" value="${s.open}" data-g="${i}" data-k="open" style="--c:var(--green)">
     <div class="lbl"><span style="color:var(--red-d)">Closed angle</span><b>${s.close}°</b></div><input type="range" min="0" max="180" value="${s.close}" data-g="${i}" data-k="close" style="--c:var(--red)">
     <div class="row"><button class="btn sm" style="flex:1" data-act="testO" data-i="${i}">Test open</button><button class="btn sm" style="flex:1" data-act="testC" data-i="${i}">Test close</button></div>
+    <button class="btn sm" data-act="resetServo" data-i="${i}">Reset to default (${S.settings.servoDef.open}° / ${S.settings.servoDef.close}°)</button>
   </div>`).join('');
   $$('#gcards input[type=range]').forEach(paintRange);
 }
@@ -2619,7 +2628,7 @@ function renderDataStats(){ $('#dataStats').innerHTML = `Saved now: <b>${S.vClas
 
 document.addEventListener('input', e => {
   const el=e.target;
-  if (el.dataset.set){ let v = el.type==='checkbox' ? el.checked : +el.value; setP(S.settings, el.dataset.set, v); if (el.type==='range'){ paintRange(el); const val=el.parentElement.querySelector('.val'); if (val) val.textContent=(fmt[el.dataset.set]||String)(v); } if (el.dataset.set.startsWith('timing')) renderCycle(); markUnsaved(); }
+  if (el.dataset.set){ let v = el.type==='checkbox' ? el.checked : +el.value; setP(S.settings, el.dataset.set, v); if (el.type==='range'){ paintRange(el); const val=el.parentElement.querySelector('.val'); if (val) val.textContent=(fmt[el.dataset.set]||String)(v); } if (el.dataset.set.startsWith('timing')) renderCycle(); if (el.dataset.set.startsWith('servoDef')) renderGateCards(); markUnsaved(); }
   if (el.dataset.g!==undefined){ const s=S.settings.servos[+el.dataset.g], k=el.dataset.k; s[k] = el.type==='range' ? +el.value : el.value;
     if (el.type==='range'){ paintRange(el); el.previousElementSibling.querySelector('b').textContent=el.value+'°'; const card=el.closest('.gcard'); card.querySelector('.h.o').style.transform=`rotate(${-s.open}deg)`; card.querySelector('.h.c').style.transform=`rotate(${-s.close}deg)`; }
     markUnsaved(); }
@@ -2632,7 +2641,7 @@ document.addEventListener('change', e => {
 });
 ['kV','kS','kJ'].forEach(id => $('#'+id).addEventListener('input', e => { const k = id==='kV'?'kv':id==='kS'?'ks':'kj'; S.algo[k]=+e.target.value; $('#'+id+'v').textContent=e.target.value; paintRange(e.target); saveMeta(); renderAI(); }));
 let saveT=null;
-function markUnsaved(){ clearTimeout(saveT); saveT=setTimeout(saveSettingsDB, 400); $('#setNote').innerHTML = '<b style="color:var(--peach-d)">● Saved in this browser</b> – press the button to send the changes to the Arduino.'; }
+function markUnsaved(){ clearTimeout(saveT); saveT=setTimeout(saveSettingsDB, 400); $('#setNote').innerHTML = '<b style="color:var(--peach-d)">● Saved in this browser</b> – press the button to send the changes to the ESP32.'; }
 
 /* =====================================================================
    NAV / MODES / STEPS
@@ -2642,7 +2651,7 @@ function showApp(){ $('#landing').classList.add('hidden'); $('#appView').classLi
 function showLanding(){ $('#appView').classList.add('hidden'); $('#landing').classList.remove('hidden'); try{localStorage.setItem('ss-view','home');}catch(e){} window.scrollTo(0,0); renderResume(); }
 function renderResume(){ const n=S.vSamples.length+S.sSamples.length+S.lines.length; $('#resumeBox').classList.toggle('hidden', !n); $('#resumeTxt').textContent = `${S.vSamples.length} photos · ${S.sSamples.length} sound clips · ${S.lines.length} line${S.lines.length===1?'':'s'}`; }
 function landingFx(){
-  const words=['Train with your own toys','Google MediaPipe tracking','KNN & Neural Networks','Arduino UNO R4 over Bluetooth','Horn-o-meter in decibels','Red-light jumper alerts','Write your own traffic rules','2 servo gates','4-digit countdown'];
+  const words=['Train with your own toys','Google MediaPipe tracking','KNN & Neural Networks','ESP32 over Bluetooth LE','Horn-o-meter in decibels','Red-light jumper alerts','Write your own traffic rules','2 servo gates','4-digit countdown'];
   $('#marq').innerHTML = [...words,...words].map(w=>`<span>${w}</span>`).join('');
   $$('.yr').forEach(e=>e.textContent=new Date().getFullYear());
   const L=[[4,'#3D6BFF'],[6,'#8B6CFF'],[3,'#22B573']], X=[60,250,440]; let ln='', nd='';
@@ -2750,8 +2759,10 @@ document.addEventListener('click', async e => {
     case 'resetStats': ['now','cross','viol','honk','add'].forEach(k=>setStat(k,0)); break;
     case 'clearLog': $('#log').innerHTML=''; break;
     case 'openRules': openRules(); break;
-    case 'testO': case 'testC': { const i=+b.dataset.i, s=S.settings.servos[i], a = b.dataset.act==='testO'?s.open:s.close; send(`TST,${i},${a}`); toast(BLE.connected?`Servo ${i+1} → ${a}°`:`Connect the Arduino to test servo ${i+1} (${a}°)`, BLE.connected?'ok':'warn'); break; }
-    case 'saveSettings': saveSettingsDB(); pushConfig(true); $('#setNote').textContent = BLE.connected ? '✔ Saved and sent to the Arduino.' : '✔ Saved. Connect the Arduino to send these settings.'; toast(BLE.connected?'Settings sent to the Arduino ✔':'Settings saved ✔', 'ok'); renderGates(true); drawMic(); break;
+    case 'testO': case 'testC': { const i=+b.dataset.i, s=S.settings.servos[i], a = b.dataset.act==='testO'?s.open:s.close; send(`TST,${i},${a}`); toast(BLE.connected?`Servo ${i+1} → ${a}°`:`Connect the ESP32 to test servo ${i+1} (${a}°)`, BLE.connected?'ok':'warn'); break; }
+    case 'resetServo': { const i=+b.dataset.i, d=S.settings.servoDef; Object.assign(S.settings.servos[i], {open:d.open, close:d.close}); renderGateCards(); renderGates(true); markUnsaved(); toast(`Gate ${i+1} reset to ${d.open}° / ${d.close}°`, 'ok'); break; }
+    case 'applyServoDef': { const d=S.settings.servoDef; S.settings.servos.forEach(s=>Object.assign(s, {open:d.open, close:d.close})); renderGateCards(); renderGates(true); markUnsaved(); toast(`All gates set to ${d.open}° open / ${d.close}° closed`, 'ok'); break; }
+    case 'saveSettings': saveSettingsDB(); pushConfig(true); $('#setNote').textContent = BLE.connected ? '✔ Saved and sent to the ESP32.' : '✔ Saved. Connect the ESP32 to send these settings.'; toast(BLE.connected?'Settings sent to the ESP32 ✔':'Settings saved ✔', 'ok'); renderGates(true); drawMic(); break;
     case 'addRule': draft.push({id:uid(), on:true, trigger:'cross', line:'any', when:'R', action:'holdRed', sec:1, cool:3}); renderRuleList(); $('#ruleList').lastElementChild?.scrollIntoView({behavior:'smooth',block:'nearest'}); break;
     case 'resetRules': draft = defaultRules(); renderRuleList(); toast('Default rules loaded – press Save rules to keep them'); break;
     case 'saveRules': S.rules = draft.map(r=>({...r})); saveSettingsDB(); renderRuleMini(); closeRules(); drawMic(); toast('Rules saved ✔', 'ok'); break;
@@ -2767,9 +2778,9 @@ $('#ruleList').addEventListener('change', e => { const el=e.target, row=el.close
   if (k==='action'){ if (r.action==='holdRed'){ r.sec=1; r.when='R'; } else if (r.action.startsWith('add') && !(+r.sec)) r.sec=3; }
   renderRuleList(); });
 $('#ruleList').addEventListener('click', e => { const d=e.target.closest('[data-delrule]'); if (!d) return; const id=d.closest('.rule').dataset.id; draft=draft.filter(r=>r.id!==id); renderRuleList(); });
-function openSettings(tab){ renderSettings(); $('#setNote').textContent='Changes are sent to the Arduino when you press Save.'; if (tab) $(`.stabs button[data-st="${tab}"]`).click(); $('#setScrim').classList.add('on'); }
+function openSettings(tab){ renderSettings(); $('#setNote').textContent='Changes are sent to the ESP32 when you press Save.'; if (tab) $(`.stabs button[data-st="${tab}"]`).click(); $('#setScrim').classList.add('on'); }
 $('#setBtn').addEventListener('click', ()=>openSettings());
-$('#bleBtn').addEventListener('click', ()=> BLE.connected ? (confirm('Disconnect the Arduino?') && BLE.disconnect()) : BLE.connect());
+$('#bleBtn').addEventListener('click', ()=> BLE.connected ? (confirm('Disconnect the ESP32?') && BLE.disconnect()) : BLE.connect());
 $('#forgetBtn').addEventListener('click', ()=>$('#cfScrim').classList.add('on'));
 $('#forgetBtn2').addEventListener('click', ()=>$('#cfScrim').classList.add('on'));
 $('#footSet').addEventListener('click', ()=>openSettings());
@@ -2820,7 +2831,7 @@ function renderAll(){ renderJ(); renderRuleMini(); renderIgnore(); renderTray();
   if (view==='lab' || location.hash==='#lab') showApp();
   Sim.begin(); Sim.handle('SLEEP,1');   // camera starts off → signal off
   if (S.vSamples.length || S.sSamples.length || S.jSamples.length) trainAll(true);
-  logEv('👋 SignalSense started. Signal runs in the simulator until you connect the Arduino.', 'var(--teal)');
+  logEv('👋 SignalSense started. Signal runs in the simulator until you connect the ESP32.', 'var(--teal)');
   requestAnimationFrame(loop);
 })();
 </script>
