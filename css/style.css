@@ -824,3 +824,19 @@ img,video,canvas,svg{max-width:100%}
   #v-train.view.on,#v-live.view.on{grid-template-rows:minmax(0,1fr)}
 }
 @media (min-width:900px) and (max-width:1280px){#appView .apptitle{display:none}}
+/* compact calibration card: small panel in the corner so the camera stays visible */
+.calib{left:10px;bottom:10px;transform:none;width:auto;max-width:min(330px,calc(100% - 64px));gap:10px;padding:9px 12px;border-radius:14px;background:rgba(255,255,255,.9);align-items:flex-start;animation:none}
+.calib b{font-size:14.5px}
+.calib p{font-size:12px;margin-top:1px;line-height:1.35}
+.calib .row{margin-top:6px!important;gap:6px}
+.calib .btn{padding:5px 10px;font-size:12px}
+.calib .btn svg{width:14px;height:14px}
+.calring{width:40px;height:40px}
+.calring::before{inset:5px}
+.calring::after{inset:-3px;border-width:2.5px}
+.calring span{font-size:11px}
+.calok{width:36px;height:36px;border-radius:12px;font-size:18px}
+.stagewrap:fullscreen .calib{max-width:420px}
+@media (max-width:560px){.calib{flex-direction:row;text-align:left}.calib p{font-size:11px}}
+.calib .lnk{font:inherit;font-weight:700;color:var(--blue-d);text-decoration:underline;padding:0;background:none;border:0;cursor:pointer}
+.calib{align-items:center}

@@ -556,12 +556,22 @@ function findTape(src, sw, sh, hint, pol){
   let best=null;
   for (const m of modes){
     // turn the picture into "how line-like is each pixel" (low = line):
-    // dark → plain brightness · light → inverted brightness, and coloured paint (yellow, green, blue…) never counts as white
-    const g = m==='dark' ? gray : gray.map((v,i)=> sat[i]>80 ? 255 : 255-v);
+    // dark → plain brightness · light → inverted "whiteness": the more colour a pixel has, the less it counts as white
+    // (so a pale / shiny coloured road – red, yellow, green… – is not mistaken for white tape)
+    const g = smooth(m==='dark' ? gray : gray.map((v,i)=> 255 - Math.max(0, Math.min(255, v - 4*sat[i]))), W, H);   // smoothing hides sparkles / grain on the road
     const r = tapeIn(g, W, H, hint);
     if (r && (!best || r.score>best.score)) best={...r, pol:m};
   }
   return best;
+}
+/* soften the picture (5×5 box blur, done in two quick passes) so tiny bright/dark specks on a textured road don't join the tape */
+function smooth(g, W, H){
+  const t=new Uint16Array(W*H), o=new Uint8Array(W*H), R=2;
+  for (let y=0;y<H;y++){ const row=y*W; let acc=0; for (let x=-R;x<=R;x++) acc+=g[row+Math.min(W-1,Math.max(0,x))];
+    for (let x=0;x<W;x++){ t[row+x]=acc; acc+=g[row+Math.min(W-1,x+R+1)]-g[row+Math.max(0,x-R)]; } }
+  for (let x=0;x<W;x++){ let acc=0; for (let y=-R;y<=R;y++) acc+=t[Math.min(H-1,Math.max(0,y))*W+x];
+    for (let y=0;y<H;y++){ o[y*W+x]=acc/25; acc+=t[Math.min(H-1,y+R+1)*W+x]-t[Math.max(0,y-R)*W+x]; } }
+  return o;
 }
 function tapeIn(g, W, H, hint){
   const N=W*H, hist=new Uint32Array(256); let mean=0;
@@ -570,7 +580,13 @@ function tapeIn(g, W, H, hint){
   let sum=0; for (let i=0;i<256;i++) sum+=i*hist[i]; let sB=0,wB=0,best=0,T=80;
   for (let i=0;i<256;i++){ wB+=hist[i]; if(!wB) continue; const wF=N-wB; if(!wF) break; sB+=i*hist[i]; const mB=sB/wB, mF=(sum-sB)/wF, v=wB*wF*(mB-mF)**2; if (v>best){ best=v; T=i; } }
   T = Math.min(T, mean*.72);
-  const lab=new Int32Array(N).fill(-1), comps=[], stack=new Int32Array(N);
+  // try a few cut levels: a stricter one splits the tape from glare / pale patches touching it; keep the cleanest strip
+  let out=null;
+  for (const f of [1, .9, .8, .7, .6, .5, .4]){ const r=tapeAt(g, W, H, hint, T*f); if (r && (!out || r.score>out.score)) out=r; }
+  return out;
+}
+function tapeAt(g, W, H, hint, T){
+  const N=W*H, lab=new Int32Array(N).fill(-1), comps=[], stack=new Int32Array(N);
   for (let i=0;i<N;i++){ if (g[i]>=T || lab[i]>=0) continue;
     const id=comps.length; let sp=0, n=0, sx=0, sy=0, sxx=0, syy=0, sxy=0; stack[sp++]=i; lab[i]=id;
     while (sp){ const k=stack[--sp], x=k%W, y=(k/W)|0; n++; sx+=x; sy+=y; sxx+=x*x; syy+=y*y; sxy+=x*y;
@@ -582,8 +598,8 @@ function tapeIn(g, W, H, hint){
     const mx=c.sx/c.n, my=c.sy/c.n, a=c.sxx/c.n-mx*mx, b=c.sxy/c.n-mx*my, d=c.syy/c.n-my*my, tr=(a+d)/2, det=Math.sqrt(Math.max(0,tr*tr-(a*d-b*b))), l1=tr+det, l2=Math.max(tr-det,1e-3);
     const elong=Math.sqrt(l1/l2), len=Math.sqrt(12*l1), ang=.5*Math.atan2(2*b, a-d);
     Object.assign(c, {mx, my, l2, len, elong, ang});
-    if (c.n < N*.003 || elong<3.5 || len<W*.15) continue;
-    if (Math.sqrt(12*l2) > W*.12) continue;   // a stop line is thin – a wide black road or a big white area is not the line
+    if (c.n < N*.003 || elong<3 || len<W*.15) continue;
+    if (Math.sqrt(12*l2) > W*.2) continue;   // a stop line is thin – a wide black road or a big white area is not the line
     let score=len*Math.min(elong,15);
     if (hint){ const hx=(hint.a.x+hint.b.x)/2*W, hy=(hint.a.y+hint.b.y)/2*H, ha=Math.atan2((hint.b.y-hint.a.y)*H,(hint.b.x-hint.a.x)*W);
       const dist=Math.abs(-Math.sin(ang)*(hx-mx)+Math.cos(ang)*(hy-my)); let da=Math.abs(ang-ha)%Math.PI; da=Math.min(da, Math.PI-da);
@@ -1198,10 +1214,10 @@ function calStep(t){
     const ln=S.lines[0], L=ln._tape ? lineOf(ln) : null;
     Cal.hist.push(L ? {x:(L.a.x+L.b.x)/2, y:(L.a.y+L.b.y)/2, ang:Math.atan2(L.b.y-L.a.y, L.b.x-L.a.x)} : null); if (Cal.hist.length>8) Cal.hist.shift();
     const ok=Cal.hist.filter(Boolean), last=ok[ok.length-1];
-    const steady = last ? ok.filter(h=>Math.hypot(h.x-last.x, h.y-last.y)<.02 && Math.abs(h.ang-last.ang)<.06).length : 0;
-    Cal.prog = Math.min(1, steady/6);
-    if (steady>=6){ Cal.state='found'; logEv('✅ Stop line found on the tape', 'var(--green)'); if (Photo.on){ lockLine(); return; } }
-    else if (t-Cal.t0>12000) Cal.state='failed';
+    const steady = last ? ok.filter(h=>Math.hypot(h.x-last.x, h.y-last.y)<.04 && Math.abs(h.ang-last.ang)<.12).length : 0;
+    Cal.prog = Math.min(1, steady/5);
+    if (steady>=5){ Cal.state='found'; logEv('✅ Stop line found on the tape', 'var(--green)'); if (Photo.on){ lockLine(); return; } }
+    else if (t-Cal.t0>20000) Cal.state='failed';
     renderCal();
   } else if (Cal.state==='found'){ alignLines(true); }
   else if (Cal.state==='locked' || Cal.state==='search'){
@@ -1215,7 +1231,7 @@ function renderCal(){
   const el=$('#calib'), st=Cal.state; if (!el) return;
   const pct=Math.round(Cal.prog*100);
   const box = {
-    calib:`<div class="calring" style="--p:${pct}"><span>${pct}%</span></div><div><b>Calibrating the stop line…</b><p>Keep the camera still. Vehicles will be detected after the line is locked.</p></div>`,
+    calib:`<div class="calring" style="--p:${pct}"><span>${pct}%</span></div><div><b>Finding the stop line…</b><p>Hold the camera still, tape in view · <button class="lnk" data-act="useSaved">use saved line</button></p></div>`,
     found:`<div class="calok">✓</div><div><b>Stop line found!</b><p>Take the vehicles <b>off the road</b>, check the line sits on the tape, then lock it. (The AI remembers the empty road.)</p><div class="row" style="margin-top:10px"><button class="btn green" data-act="lockLine">🔒 Lock line &amp; start</button><button class="btn sm" data-act="recal">↻ Recalibrate</button></div></div>`,
     failed:`<div class="calok bad">!</div><div><b>Can't find the ${S.lines[0]?.pol ? POL_NAME[S.lines[0].pol] : 'tape'} line</b><p>Make sure the camera can see the whole line, with good light.</p><div class="row" style="margin-top:10px"><button class="btn sun" data-act="recal">↻ Try again</button><button class="btn sm" data-act="useSaved">Use the saved line</button></div></div>`,
     noline:`<div class="calok bad">!</div><div><b>No stop line saved yet</b><p>Draw one in Training → Road line, or watch vehicles without a line.</p><div class="row" style="margin-top:10px"><button class="btn blue" data-act="goLine">Draw a line</button><button class="btn sm" data-act="noLineGo">Start without a line</button></div></div>`
