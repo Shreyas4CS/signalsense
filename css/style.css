@@ -571,18 +571,10 @@ canvas.spark{width:100%;height:64px;display:block;margin-top:12px;border-radius:
 /* Desktop layout: camera stays put, the right column scrolls on its own */
 @media (min-width:1101px){
   #v-live{align-items:start}
-  /* desktop: the left side (camera) stays locked, the right side scrolls on its own */
-  .view{align-items:start}
-  .view > .col:not(.rightcol),.view > .rightcol{position:sticky;top:calc(var(--navH) + 14px);max-height:calc(100vh - var(--navH) - 28px);max-height:calc(100dvh - var(--navH) - 28px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#C9D2E6 transparent}
-  .view > .col:not(.rightcol){padding:2px 6px 2px 2px}
-  .view > .col.rightcol{padding:2px 8px 18px 2px}
-  .view > .col::-webkit-scrollbar,.view > .rightcol::-webkit-scrollbar{width:8px}
-  .view > .col::-webkit-scrollbar-thumb,.view > .rightcol::-webkit-scrollbar-thumb{background:#C9D2E6;border-radius:8px}
-  .view > .rightcol::-webkit-scrollbar-thumb:hover{background:#AEB9D4}
   /* the training camera also fits the screen height */
-  #v-train .stage{width:min(100%, calc((100vh - var(--navH) - 230px) * var(--ar, 1.7778)));margin:0 auto}
+  #v-train .stage{width:min(100%, calc((100dvh - var(--navH) - 300px) * var(--ar, 1.7778)));margin:0 auto}
   /* the camera always fits the screen height, keeping its shape */
-  #v-live .stage{width:min(100%, calc((100vh - var(--navH) - 200px) * var(--ar, 1.7778)));margin:0 auto}
+  #v-live .stage{width:min(100%, calc((100dvh - var(--navH) - 270px) * var(--ar, 1.7778)));margin:0 auto}
   #v-live > .col:not(.rightcol) > .card{padding:14px}
   #v-live .stats{gap:8px;margin-bottom:10px}
   #v-live .stat{display:flex;align-items:baseline;gap:8px;padding:6px 12px;border-radius:12px}
@@ -785,3 +777,37 @@ img,video,canvas,svg{max-width:100%}
   .camctl .btn{flex-basis:100%}
 }
 @media (prefers-reduced-motion:reduce){.blob,.marquee .track,.fwave svg,.d-nav::after,.lamp.on::after{animation:none!important}}
+
+/* =====================================================================
+   APP SHELL (laptops / desktops / big tablets in landscape)
+   The page itself does not scroll: the left side (camera) stays locked,
+   the right side scrolls on its own.
+   ===================================================================== */
+@media (min-width:900px){
+  #appView:not(.hidden){height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+  #appView .d-nav{flex:none}
+  #appView main.d-main{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;padding:14px 24px 12px}
+  #appView .d-foot{flex:none;margin-top:0}
+  #appView .d-foot .wrap{padding-top:8px;padding-bottom:8px}
+  #v-train.view.on,#v-live.view.on{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(340px,1fr);grid-template-rows:auto minmax(0,1fr);gap:12px 22px;align-items:stretch}
+  #appView .page-head h1{font-size:clamp(24px,2.4vw,32px)}
+  #appView .page-head p{font-size:14px;margin-top:2px}
+  #v-train.view > .col,#v-train.view > .rightcol,#v-live.view > .col{position:static;height:100%;max-height:none;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#C9D2E6 transparent}
+  #v-train.view > .col:not(.rightcol),#v-live.view > .col:not(.rightcol){padding:2px 6px 8px 2px;gap:16px}
+  #v-live.view > .col.rightcol{padding:2px 8px 18px 2px}
+  #appView .view > .col::-webkit-scrollbar,#appView .view > .rightcol::-webkit-scrollbar{width:8px}
+  #appView .view > .col::-webkit-scrollbar-thumb,#appView .view > .rightcol::-webkit-scrollbar-thumb{background:#C9D2E6;border-radius:8px}
+  #appView .view > .col::-webkit-scrollbar-thumb:hover,#appView .view > .rightcol::-webkit-scrollbar-thumb:hover{background:#AEB9D4}
+  /* the camera always fits in the locked left side, keeping its shape */
+  #v-train .stage,#v-live .stage{width:min(100%, calc((100dvh - var(--navH) - 420px) * var(--ar, 1.7778)));min-width:min(100%,320px);margin:0 auto}
+  #appView .camctl{margin-top:10px;gap:8px}
+  #appView .camctl .btn{padding:8px 14px;font-size:13.5px}
+}
+@media (min-width:900px) and (max-width:1100px){
+  #v-train.view.on,#v-live.view.on{grid-template-columns:minmax(0,1fr) minmax(320px,1fr);gap:10px 14px}
+  #appView main.d-main{padding:10px 14px}
+  #appView .page-head p{display:none}
+  #forgetBtn{font-size:0;gap:0;padding:8px 10px}
+  #forgetBtn svg{margin:0}
+  #appView .apptitle{display:none}
+}
