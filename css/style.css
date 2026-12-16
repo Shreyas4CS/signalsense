@@ -571,10 +571,6 @@ canvas.spark{width:100%;height:64px;display:block;margin-top:12px;border-radius:
 /* Desktop layout: camera stays put, the right column scrolls on its own */
 @media (min-width:1101px){
   #v-live{align-items:start}
-  /* the training camera also fits the screen height */
-  #v-train .stage{width:min(100%, calc((100dvh - var(--navH) - 300px) * var(--ar, 1.7778)));margin:0 auto}
-  /* the camera always fits the screen height, keeping its shape */
-  #v-live .stage{width:min(100%, calc((100dvh - var(--navH) - 270px) * var(--ar, 1.7778)));margin:0 auto}
   #v-live > .col:not(.rightcol) > .card{padding:14px}
   #v-live .stats{gap:8px;margin-bottom:10px}
   #v-live .stat{display:flex;align-items:baseline;gap:8px;padding:6px 12px;border-radius:12px}
@@ -798,8 +794,16 @@ img,video,canvas,svg{max-width:100%}
   #appView .view > .col::-webkit-scrollbar,#appView .view > .rightcol::-webkit-scrollbar{width:8px}
   #appView .view > .col::-webkit-scrollbar-thumb,#appView .view > .rightcol::-webkit-scrollbar-thumb{background:#C9D2E6;border-radius:8px}
   #appView .view > .col::-webkit-scrollbar-thumb:hover,#appView .view > .rightcol::-webkit-scrollbar-thumb:hover{background:#AEB9D4}
-  /* the camera always fits in the locked left side, keeping its shape */
-  #v-train .stage,#v-live .stage{width:min(100%, calc((100dvh - var(--navH) - 420px) * var(--ar, 1.7778)));min-width:min(100%,320px);margin:0 auto}
+  /* the camera card fills the whole locked left side and the camera grows to fit it (keeps its shape) */
+  #appView .view > .col:not(.rightcol) > .card:first-child{display:flex;flex-direction:column;flex:none;height:100%;min-height:330px;padding:14px}
+  #appView .view > .col:not(.rightcol) > .card:first-child .cardhead{margin-bottom:10px}
+  #trainSlot,#liveSlot{flex:1 1 auto;min-height:150px;container-type:size;display:flex;align-items:center;justify-content:center}
+  #trainSlot > .stagewrap,#liveSlot > .stagewrap{flex:none;max-width:100%}
+  #trainSlot .stage,#liveSlot .stage{width:min(100cqw, calc(100cqh * var(--ar, 1.7778)));margin:0}
+  #v-live .stats{grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:6px;margin-bottom:10px}
+  #v-live .stat{display:flex;align-items:baseline;gap:6px;padding:5px 10px;border-radius:12px;min-width:0}
+  #v-live .stat b{font-size:18px}
+  #v-live .stat span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #appView .camctl{margin-top:10px;gap:8px}
   #appView .camctl .btn{padding:8px 14px;font-size:13.5px}
 }
@@ -809,5 +813,14 @@ img,video,canvas,svg{max-width:100%}
   #appView .page-head p{display:none}
   #forgetBtn{font-size:0;gap:0;padding:8px 10px}
   #forgetBtn svg{margin:0}
-  #appView .apptitle{display:none}
 }
+@media (min-width:900px) and (max-height:860px){
+  #appView .page-head p,#appView .page-head .kick{display:none}
+  #appView main.d-main{padding-top:10px;padding-bottom:10px}
+  #appView .d-foot .wrap{padding-top:5px;padding-bottom:5px;font-size:12.5px}
+}
+@media (min-width:900px) and (max-height:700px){
+  #appView .page-head{display:none}
+  #v-train.view.on,#v-live.view.on{grid-template-rows:minmax(0,1fr)}
+}
+@media (min-width:900px) and (max-width:1280px){#appView .apptitle{display:none}}
