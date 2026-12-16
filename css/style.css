@@ -568,14 +568,19 @@ canvas.spark{width:100%;height:64px;display:block;margin-top:12px;border-radius:
 .photobar button:hover{background:rgba(255,255,255,.28)}
 .photobar button.on{background:var(--sun);color:#3D2A00}
 
-/* Live layout: camera stays put, the right column scrolls on its own */
+/* Desktop layout: camera stays put, the right column scrolls on its own */
 @media (min-width:1101px){
   #v-live{align-items:start}
-  #v-live > .col:not(.rightcol){position:sticky;top:calc(var(--navH) + 14px)}
-  #v-live .rightcol{position:sticky;top:calc(var(--navH) + 14px);max-height:calc(100vh - var(--navH) - 28px);overflow-y:auto;overscroll-behavior:contain;padding:2px 8px 18px 2px;scrollbar-width:thin;scrollbar-color:#C9D2E6 transparent}
-  #v-live .rightcol::-webkit-scrollbar{width:8px}
-  #v-live .rightcol::-webkit-scrollbar-thumb{background:#C9D2E6;border-radius:8px}
-  #v-live .rightcol::-webkit-scrollbar-thumb:hover{background:#AEB9D4}
+  /* desktop: the left side (camera) stays locked, the right side scrolls on its own */
+  .view{align-items:start}
+  .view > .col:not(.rightcol),.view > .rightcol{position:sticky;top:calc(var(--navH) + 14px);max-height:calc(100vh - var(--navH) - 28px);max-height:calc(100dvh - var(--navH) - 28px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#C9D2E6 transparent}
+  .view > .col:not(.rightcol){padding:2px 6px 2px 2px}
+  .view > .col.rightcol{padding:2px 8px 18px 2px}
+  .view > .col::-webkit-scrollbar,.view > .rightcol::-webkit-scrollbar{width:8px}
+  .view > .col::-webkit-scrollbar-thumb,.view > .rightcol::-webkit-scrollbar-thumb{background:#C9D2E6;border-radius:8px}
+  .view > .rightcol::-webkit-scrollbar-thumb:hover{background:#AEB9D4}
+  /* the training camera also fits the screen height */
+  #v-train .stage{width:min(100%, calc((100vh - var(--navH) - 230px) * var(--ar, 1.7778)));margin:0 auto}
   /* the camera always fits the screen height, keeping its shape */
   #v-live .stage{width:min(100%, calc((100vh - var(--navH) - 200px) * var(--ar, 1.7778)));margin:0 auto}
   #v-live > .col:not(.rightcol) > .card{padding:14px}
