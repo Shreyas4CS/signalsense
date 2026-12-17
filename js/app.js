@@ -1338,17 +1338,28 @@ function zoneFill(ln, s){
 function zoneStep(t){
   if (!BGM.mask || t-(BGM.maskT||0)>500) return;
   for (const ln of S.lines){
-    const z = Zone.st[ln.id] || (Zone.st[ln.id] = {occ:{1:false,'-1':false}, run:{1:0,'-1':0}, last:null, clearT:0});
+    const z = Zone.st[ln.id] || (Zone.st[ln.id] = {occ:{1:false,'-1':false}, run:{1:0,'-1':0}, last:null, clearT:0, peak:0, resid:{1:0,'-1':0}});
+    const past = ln.behind ? -ln.behind : null, fs={};
     for (const s of [1,-1]){
-      const f=zoneFill(ln, s); Zone.occ[ln.id+':'+s]=f;
-      const want = z.occ[s] ? f>ZONE.off : f>ZONE.on;   // switch on at 30 %, off below 15 % (no flicker)
+      const f=fs[s]=zoneFill(ln, s); Zone.occ[ln.id+':'+s]=f;
+      if (f<=ZONE.off) z.resid[s]=0;
+      // after a vehicle went back, a little of it may still poke over the line: it must come clearly further again to count as a new jump
+      const want = z.occ[s] ? f>ZONE.off : f>Math.max(ZONE.on, z.resid[s]+.25);   // switch on at 30 %, off below 15 % (no flicker)
       if (want!==z.occ[s]){ if (++z.run[s] < (want?2:4)) continue; z.occ[s]=want; z.run[s]=0; zoneEdge(ln, z, s, want, t); }
       else z.run[s]=0;
     }
-    // hold ends when the strip past the line has been clear for a moment
-    const past = ln.behind ? -ln.behind : null;
-    if (Zone.viol && past && !z.occ[past]){ if (!z.clearT) z.clearT=t; if (t-z.clearT>600){ Zone.viol=false; logEv('↩️ Nothing past the line any more – red can finish now', 'var(--green)'); } }
-    else z.clearT=0;
+    // hold ends when the vehicle went back: the strip past the line is clear, OR most of what
+    // was standing there has left (its nose or shadow may still touch the line – that is not a jump)
+    if (Zone.viol && past){
+      const f=fs[past]; if (z.occ[past] && f>z.peak) z.peak=f;
+      const back = !z.occ[past] || f < Math.max(ZONE.off, z.peak*.45);
+      if (back){ if (!z.clearT) z.clearT=t; if (t-z.clearT>600){
+        Zone.viol=false; z.clearT=0; z.peak=0;
+        if (z.occ[past]){ z.occ[past]=false; z.run[past]=0; z.resid[past]=f; }
+        logEv('↩️ The vehicle went back behind the line – red can finish now', 'var(--green)'); } }
+      else z.clearT=0;
+    }
+    else { z.clearT=0; z.peak=0; }
   }
   renderHud();
 }
