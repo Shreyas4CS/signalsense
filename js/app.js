@@ -654,7 +654,7 @@ const lineOf = ln => ({a: ln._a || ln.a, b: ln._b || ln.b});
 function relTo(tape, P, A){ const ax=tape.a.x*A, ay=tape.a.y, ux=(tape.b.x-tape.a.x)*A, uy=tape.b.y-tape.a.y, L=Math.hypot(ux,uy)||1, ex=ux/L, ey=uy/L, dx=P.x*A-ax, dy=P.y-ay; return {t:(dx*ex+dy*ey)/L, o:(-dx*ey+dy*ex)/L}; }
 function fromRel(tape, r, A){ const ax=tape.a.x*A, ay=tape.a.y, ux=(tape.b.x-tape.a.x)*A, uy=tape.b.y-tape.a.y, L=Math.hypot(ux,uy)||1, ex=ux/L, ey=uy/L; return {x:(ax+ex*r.t*L-ey*r.o*L)/A, y:ay+ey*r.t*L+ex*r.o*L}; }
 function perpTo(L, tape, A){ const nx=(tape.b.x-tape.a.x)*A, ny=tape.b.y-tape.a.y, nl=Math.hypot(nx,ny)||1, mx=(L.a.x+L.b.x)/2, my=(L.a.y+L.b.y)/2; return Math.abs((-ny*(mx-tape.a.x)*A + nx*(my-tape.a.y))/nl); }
-const plainLine = ln => { const {_a,_b,_tape,...rest}=ln; return rest; };
+const plainLine = ln => { const {_a,_b,_tape,_pend,_off,...rest}=ln; return rest; };
 /* Where the stop line goes when the camera has moved a little.
    The tape only tells us how much the picture SHIFTED and TURNED – the line keeps EXACTLY the length
    you drew in Training. (Before, the line was stretched to the tape it found, so a vehicle hiding part
@@ -670,10 +670,23 @@ function followTape(ln, ref, r, A){
   const T=Q=>{ const dx=Q.x-F0.x, dy=Q.y-F0.y; return U({x:F1.x+dx*c-dy*sn, y:F1.y+dx*sn+dy*c}); };
   return {a:T(A0), b:T(B0), th};
 }
+/* keep the line straight ON the tape: same direction as the tape, sitting on its middle
+   (or at the same small distance you drew it from the tape), with the length you drew */
+function onTape(ln, f, r, A){
+  const R0=ln.tapeRef; if (((r.b.x-r.a.x)*(R0.b.x-R0.a.x)*A*A + (r.b.y-r.a.y)*(R0.b.y-R0.a.y)) < 0) r={a:r.b, b:r.a};   // same direction as the saved tape
+  const ax=r.a.x*A, ay=r.a.y, ux=(r.b.x-r.a.x)*A, uy=r.b.y-r.a.y, L=Math.hypot(ux,uy)||1, ex=ux/L, ey=uy/L;
+  if (ln._off==null){   // how far from the tape's middle the line was drawn (drawn on the tape → 0)
+    const R=ln.tapeRef, rx=R.a.x*A, ry=R.a.y, vx=(R.b.x-R.a.x)*A, vy=R.b.y-R.a.y, vl=Math.hypot(vx,vy)||1, mx=(ln.a.x+ln.b.x)/2*A, my=(ln.a.y+ln.b.y)/2;
+    const o=(-(mx-rx)*vy+(my-ry)*vx)/vl; ln._off = Math.abs(o)<.04 ? 0 : o;
+  }
+  const mx=(f.a.x+f.b.x)/2*A, my=(f.a.y+f.b.y)/2, t=(mx-ax)*ex+(my-ay)*ey, cx=ax+ex*t-ey*ln._off, cy=ay+ey*t+ex*ln._off;
+  const half=Math.hypot((ln.b.x-ln.a.x)*A, ln.b.y-ln.a.y)/2, dir=((f.b.x-f.a.x)*A*ex+(f.b.y-f.a.y)*ey)<0 ? -1 : 1;
+  return {a:{x:(cx-ex*half*dir)/A, y:cy-ey*half*dir}, b:{x:(cx+ex*half*dir)/A, y:cy+ey*half*dir}, th:f.th};
+}
 function alignLines(force){
   if (!force && !S.settings.det.autoAlign){ LW.lock=true; return; }   // follow switched off: keep the line where it was locked
-  // a vehicle on the road may hide part of the tape: keep the line still until the road is clear
-  if (!force && tracks.some(tr=>tr.missed===0 && tr.seen>=3)){ if (LW.lock==null) LW.lock=true; return; }
+  // a vehicle on the road may hide part of the tape: then a new position is only trusted when it stays the same for a few looks
+  const busy = !force && tracks.some(tr=>tr.missed===0 && tr.seen>=3);
   const A=VW()/VH(); let locked=0;
   for (const ln of S.lines){
     const cur=lineOf(ln); let r=findTape(SRC, VW(), VH(), ln._tape || cur, ln.pol, ln.col); if (!r) continue;
@@ -686,18 +699,30 @@ function alignLines(force){
     if (prev){ const pv={x:(prev.b.x-prev.a.x)*A, y:prev.b.y-prev.a.y}, nv={x:(r.b.x-r.a.x)*A, y:r.b.y-r.a.y};
       if (pv.x*nv.x+pv.y*nv.y<0) r={a:r.b, b:r.a};                    // keep the same direction as before
       const pl=Math.hypot(pv.x,pv.y), nl=Math.hypot(nv.x,nv.y); if (nl<pl*.45 || nl>pl*2.2) continue; }  // sudden big change = not our tape
-    const f=followTape(ln, ln.tapeRef, r, A);
-    if (Cal.state!=='calib' && Cal.state!=='found' && prev){   // after locking: ignore sudden jumps (a toy edge, a shadow…)
-      const g=followTape(ln, ln.tapeRef, prev, A);
-      if (Math.abs(f.th-g.th) > .15 || Math.hypot(f.a.x-g.a.x, f.a.y-g.a.y) > .08) continue;
+    const f=onTape(ln, followTape(ln, ln.tapeRef, r, A), r, A);
+    let k=prev?.5:1;
+    if (Cal.state!=='calib' && Cal.state!=='found' && prev){
+      // after locking: a sudden jump (a toy edge, a shadow…) is ignored – unless it stays put for 4 looks in a row,
+      // then the camera really moved and the line follows (before, the line could get stuck crooked for good)
+      const g=onTape(ln, followTape(ln, ln.tapeRef, prev, A), prev, A);
+      const jump = Math.abs(f.th-g.th) > .15 || Math.hypot(f.a.x-g.a.x, f.a.y-g.a.y) > .08;
+      if (jump || (busy && Math.hypot(f.a.x-g.a.x, f.a.y-g.a.y) > .006)){
+        const p=ln._pend;
+        if (p && Math.abs(f.th-p.th)<.05 && Math.hypot(f.a.x-p.a.x, f.a.y-p.a.y)<.025 && Math.hypot(f.b.x-p.b.x, f.b.y-p.b.y)<.025){ if (++p.n<4){ locked++; continue; } k=1; }
+        else { ln._pend={...f, n:1}; locked++; continue; }
+      }
     }
-    ln._tape=r;
-    const k=prev?.5:1;
+    ln._pend=null; ln._tape=r;
     if (Math.hypot(f.a.x-cur.a.x, f.a.y-cur.a.y) > .01) delete LW.base[ln.id];
     ln._a={x:cur.a.x+(f.a.x-cur.a.x)*k, y:cur.a.y+(f.a.y-cur.a.y)*k}; ln._b={x:cur.b.x+(f.b.x-cur.b.x)*k, y:cur.b.y+(f.b.y-cur.b.y)*k};
     locked++;
   }
   LW.lock = S.lines.length ? locked>0 : null;
+  const ln0=S.lines[0], at=BGM.at;
+  if (!force && ln0 && ln0._a && at && BGM.ready && SRC===video && !(Hold.on || Zone.viol || Judge.viol)){
+    const L=lineOf(ln0), mv=Math.max(Math.hypot(L.a.x-at.a.x, L.a.y-at.a.y), Math.hypot(L.b.x-at.b.x, L.b.y-at.b.y));
+    if (mv>.02 && !ln0._pend){ bgCapture(video); Zone.st={}; Zone.occ={}; LW.base={}; tracks=[]; logEv('📷 Camera moved – the line followed the tape and the empty road was re-learned', 'var(--blue)'); }
+  }
 }
 /* line watcher: notices when something covers the stop line (works even if the AI loses the box for a moment) */
 const LW = { c:document.createElement('canvas'), base:{}, run:{} };
@@ -1270,7 +1295,8 @@ function bgFrame(src){
 function bgCapture(src){
   const d=bgFrame(src||video), n=BGM.w*BGM.h; BGM.base=new Float32Array(n*3); BGM.age=new Uint16Array(n);
   for (let i=0;i<n;i++){ BGM.base[i*3]=d[i*4]; BGM.base[i*3+1]=d[i*4+1]; BGM.base[i*3+2]=d[i*4+2]; }
-  BGM.ready=true;
+  BGM.ready=true; BGM.shakeT=0;
+  const l0=S.lines[0]; BGM.at = l0 ? (({a,b})=>({a:{...a}, b:{...b}}))(lineOf(l0)) : null;   // where the line was when the empty road was learned
 }
 function blobDetect(src){
   if (!BGM.ready) return [];
@@ -1297,6 +1323,14 @@ function blobDetect(src){
   const m=new Uint8Array(n);
   for (let y=1;y<h-1;y++) for (let x=1;x<w-1;x++){ const k=y*w+x; if (fg[k]||fg[k-1]||fg[k+1]||fg[k-w]||fg[k+w]) m[k]=1; }
   BGM.mask=m; BGM.maskT=performance.now();
+  let on=0; for (let i=0;i<n;i++) on+=fg[i]; BGM.frac=on/n;
+  if (BGM.frac>.3){
+    if (!BGM.shakeFrom) BGM.shakeFrom=BGM.maskT;
+    // still "all new" after 3 s (the room light changed a lot, or the camera now points elsewhere): learn the road again – never while red is held
+    if (BGM.maskT-BGM.shakeFrom>3000 && !holding){ bgCapture(src); BGM.shakeFrom=0; Zone.st={}; Zone.occ={}; LW.base={}; logEv('📷 The picture changed a lot – re-learned the empty road', 'var(--blue)'); }
+    BGM.shakeT=BGM.maskT; BGM.last=[]; return [];
+  }
+  BGM.shakeFrom=0;   // most of the picture looks new → the camera moved / shook, nothing is a vehicle
   const seen=new Uint8Array(n), st=new Int32Array(n), out=[], SW=src.videoWidth||src.naturalWidth||src.width, SH=src.videoHeight||src.naturalHeight||src.height;
   for (let i=0;i<n;i++){ if (!m[i]||seen[i]) continue; let sp=0, cnt=0, x0=w, y0=h, x1=0, y1=0; st[sp++]=i; seen[i]=1;
     while (sp){ const k=st[--sp], x=k%w, y=(k/w)|0; cnt++; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y;
@@ -1337,6 +1371,7 @@ function zoneFill(ln, s){
 }
 function zoneStep(t){
   if (!BGM.mask || t-(BGM.maskT||0)>500) return;
+  if (t-(BGM.shakeT||0) < 1000) return;   // the camera just moved: don't judge crossings until the picture is steady
   for (const ln of S.lines){
     const z = Zone.st[ln.id] || (Zone.st[ln.id] = {occ:{1:false,'-1':false}, run:{1:0,'-1':0}, last:null, clearT:0, peak:0, resid:{1:0,'-1':0}});
     const past = ln.behind ? -ln.behind : null, fs={};
