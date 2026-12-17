@@ -44,6 +44,7 @@
     <symbol id="i-gate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V8M4 10l16-4M2 20h6"/></symbol>
     <symbol id="i-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
     <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
     <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></symbol>
     <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
     <symbol id="i-chip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
@@ -254,6 +255,7 @@
       </div>
       <div class="nav-right">
         <button class="chip" id="bleBtn" data-s="off" title="Connect to ESP32 over Bluetooth"><span class="dot"></span><svg><use href="#i-bt"/></svg><span id="bleTxt">Connect ESP32</span></button>
+        <button class="iconbtn" id="adminBtn" title="Admin mode" aria-label="Admin mode"><svg><use href="#i-lock"/></svg></button>
         <button class="iconbtn gear" id="setBtn" title="Settings & rules" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
         <button class="iconbtn" data-go="home" title="Home page" aria-label="Home"><svg><use href="#i-home"/></svg></button>
         <button class="btn danger sm hide-sm" id="forgetBtn" title="Delete all trained data"><svg><use href="#i-trash"/></svg>Forget data</button>
@@ -266,7 +268,7 @@
     <section class="view on" id="v-train">
       <div class="page-head"><div><div class="kick">Training mode</div><h1>Teach the AI <span class="badge" id="mpBadge">AI vision: sleeping</span></h1><p>Give the machine examples. Every photo and sound you add is labelled with a name and saved in this browser.</p></div></div>
       <div class="col">
-        <div class="card" style="--i:0">
+        <div class="card cam-only" style="--i:0">
           <div class="cardhead"><span class="ico"><svg><use href="#i-cam"/></svg></span><h3>Camera</h3><span class="grow"></span><span class="badge" id="camInfo">Camera off</span></div>
           <div class="slot" id="trainSlot"></div>
           <div class="camctl">
@@ -284,15 +286,15 @@
 
       <div class="card rightcol" style="--i:2">
         <nav class="steps" role="tablist">
-          <button data-step="line" aria-selected="true" style="--c:var(--blue)"><span class="n"><svg><use href="#i-road"/></svg></span>Road line<span class="cnt" id="cnt-line">0</span></button>
-          <button data-step="veh" aria-selected="false" style="--c:var(--peach)"><span class="n"><svg><use href="#i-car"/></svg></span>Vehicles<span class="cnt" id="cnt-veh">0</span></button>
-          <button data-step="snd" aria-selected="false" style="--c:var(--lilac)"><span class="n"><svg><use href="#i-wave"/></svg></span>Sounds<span class="cnt" id="cnt-snd">0</span></button>
-          <button data-step="jump" aria-selected="false" style="--c:var(--red)"><span class="n"><svg><use href="#i-signal"/></svg></span>Line jump<span class="cnt" id="cnt-jump">0</span></button>
+          <button class="cam-only" data-step="line" aria-selected="true" style="--c:var(--blue)"><span class="n"><svg><use href="#i-road"/></svg></span>Road line<span class="cnt" id="cnt-line">0</span></button>
+          <button class="cam-only" data-step="veh" aria-selected="false" style="--c:var(--peach)"><span class="n"><svg><use href="#i-car"/></svg></span>Vehicles<span class="cnt" id="cnt-veh">0</span></button>
+          <button class="snd-only" data-step="snd" aria-selected="false" style="--c:var(--lilac)"><span class="n"><svg><use href="#i-wave"/></svg></span>Sounds<span class="cnt" id="cnt-snd">0</span></button>
+          <button class="cam-only" data-step="jump" aria-selected="false" style="--c:var(--red)"><span class="n"><svg><use href="#i-signal"/></svg></span>Line jump<span class="cnt" id="cnt-jump">0</span></button>
           <button data-step="brain" aria-selected="false" style="--c:var(--teal)"><span class="n"><svg><use href="#i-brain"/></svg></span>Train AI<span class="cnt" id="cnt-brain">!</span></button>
         </nav>
         <div class="guide" id="trainGuide"></div>
 
-        <div class="step on" id="st-line">
+        <div class="step on cam-only" id="st-line">
           <h3>Step 1 · Mark the stop line <span class="need">Needed</span></h3>
           <p class="hint">This is the only thing Live mode needs. When a vehicle goes past this line on red, your rules kick in.</p>
           <ol class="easy"><li><span>Point the camera at your road so the whole tape is visible.</span></li><li><span>Press <b>Take road photo</b> (or upload one).</span></li><li><span><b>Drag along your tape</b> to draw the stop line. Drag the round ends, or the line itself, to adjust it. Any tape colour works.</span></li><li><span>Press <b>Save line</b>. The app learns your tape colour so it can find it again in Live mode.</span></li></ol>
@@ -312,7 +314,7 @@
           <div class="stepnext"><button class="btn pri" data-gonext="live" id="lineNext">Ready! Go to Live mode →</button><button class="btn" data-gonext="veh">Next: name your vehicles (optional) →</button></div>
         </div>
 
-        <div class="step" id="st-veh">
+        <div class="step cam-only" id="st-veh">
           <h3>Step 2 · Name your vehicles <span class="need opt">Optional</span></h3>
           <p class="hint">Make one group per <b>type</b> of vehicle (Car, Bus, Ambulance…). Then capture photos and label them.</p>
           <div class="howto">📸<div><b>1.</b> Press <b>Capture photo</b> (or the Space bar) – photos wait in the tray below. <b>2.</b> Tick the photos and press a group name to <b>label</b> them. Only labelled photos are saved and used for training.<br><b>Tip:</b> hold the toy close so it fills most of the photo, use 3–4 <b>different</b> toys per group, from all sides.</div></div>
@@ -325,7 +327,7 @@
         </div>
 
 
-        <div class="step" id="st-snd">
+        <div class="step snd-only" id="st-snd">
           <h3>Step 3 · Traffic sounds <span class="need opt">Optional</span></h3>
           <p class="hint">Record 1-second clips. Make a <b>Background</b> group (normal room noise) plus sounds like <b>Horn</b> or <b>Siren</b>.</p>
           <div class="micbox">
@@ -342,7 +344,7 @@
           <div class="stepnext"><button class="btn pri" data-gonext="brain">Train the AI →</button><button class="btn" data-gonext="live">Skip to Live mode →</button></div>
         </div>
 
-        <div class="step" id="st-jump">
+        <div class="step cam-only" id="st-jump">
           <h3>Step 4 · Line-jump AI <span class="need opt">Optional</span></h3>
           <div class="note ok" style="margin:8px 0 12px"><span class="ni">💡</span><div>You can skip this step. Live mode already spots red-light jumps with the <b>zone watcher</b>, which compares the road with the empty road and needs no training. Train this only if you want to try an AI that learns from your own photos.</div></div>
           <p class="hint">The AI looks only at the strip of road around your stop line (the dashed box on the camera). Show it each situation and press that button.</p>
@@ -358,19 +360,19 @@
           <h3>Step 5 · Train the AI brain</h3>
           <p class="hint">Pick how the machine learns, press Train, then compare the two ways.</p>
           <div class="algos">
-            <div class="algo" style="--c:var(--peach);--c-s:var(--peach-s);--c-d:var(--peach-d)">
+            <div class="algo cam-only" style="--c:var(--peach);--c-s:var(--peach-s);--c-d:var(--peach-d)">
               <h4><svg><use href="#i-car"/></svg>Vehicle brain</h4>
               <select id="algoV"><option value="nn">Neural Network (recommended)</option><option value="knn">K-Nearest Neighbours (KNN)</option></select>
               <div class="k" id="kVwrap">k =<input type="range" id="kV" min="1" max="9" step="2" value="3" style="--c:var(--peach)"><b id="kVv">3</b></div>
               <div class="row"><span class="acc" id="accV">—</span><span class="hint" id="accVt">not trained</span></div>
             </div>
-            <div class="algo" style="--c:var(--lilac);--c-s:var(--lilac-s);--c-d:var(--lilac-d)">
+            <div class="algo snd-only" style="--c:var(--lilac);--c-s:var(--lilac-s);--c-d:var(--lilac-d)">
               <h4><svg><use href="#i-wave"/></svg>Sound brain</h4>
               <select id="algoS"><option value="nn">Neural Network (recommended)</option><option value="knn">K-Nearest Neighbours (KNN)</option></select>
               <div class="k" id="kSwrap">k =<input type="range" id="kS" min="1" max="9" step="2" value="3" style="--c:var(--lilac)"><b id="kSv">3</b></div>
               <div class="row"><span class="acc" id="accS">—</span><span class="hint" id="accSt">not trained</span></div>
             </div>
-            <div class="algo" style="--c:var(--red);--c-s:var(--red-s);--c-d:var(--red-d)">
+            <div class="algo cam-only" style="--c:var(--red);--c-s:var(--red-s);--c-d:var(--red-d)">
               <h4><svg><use href="#i-signal"/></svg>Line-jump brain</h4>
               <select id="algoJ"><option value="nn">Neural Network (recommended)</option><option value="knn">K-Nearest Neighbours (KNN)</option></select>
               <div class="k" id="kJwrap">k =<input type="range" id="kJ" min="1" max="9" step="2" value="3" style="--c:var(--red)"><b id="kJv">3</b></div>
@@ -392,22 +394,22 @@
       <div class="col">
         <div class="card" style="--i:0">
           <div class="stats">
-            <div class="stat" style="--c-s:var(--blue-s);--c-d:var(--blue-d)"><b id="stNow">0</b><span>Vehicles now</span></div>
-            <div class="stat" style="--c-s:var(--teal-s);--c-d:var(--teal-d)"><b id="stCross">0</b><span>Line crossings</span></div>
-            <div class="stat" style="--c-s:var(--red-s);--c-d:var(--red-d)"><b id="stViol">0</b><span>Red jumps</span></div>
-            <div class="stat" style="--c-s:var(--lilac-s);--c-d:var(--lilac-d)"><b id="stHonk">0</b><span>Loud honks</span></div>
+            <div class="stat cam-only" style="--c-s:var(--blue-s);--c-d:var(--blue-d)"><b id="stNow">0</b><span>Vehicles now</span></div>
+            <div class="stat cam-only" style="--c-s:var(--teal-s);--c-d:var(--teal-d)"><b id="stCross">0</b><span>Line crossings</span></div>
+            <div class="stat cam-only" style="--c-s:var(--red-s);--c-d:var(--red-d)"><b id="stViol">0</b><span>Red jumps</span></div>
+            <div class="stat snd-only" style="--c-s:var(--lilac-s);--c-d:var(--lilac-d)"><b id="stHonk">0</b><span>Loud honks</span></div>
             <div class="stat" style="--c-s:var(--sun-s);--c-d:var(--sun-d)"><b id="stAdd">0s</b><span>Extra red time</span></div>
           </div>
-          <div class="slot" id="liveSlot"></div>
+          <div class="slot cam-only" id="liveSlot"></div>
           <div class="camctl">
-            <button class="btn pri" data-act="cam"><svg><use href="#i-cam"/></svg><span>Turn camera on</span></button>
-            <button class="btn" data-act="flip"><svg><use href="#i-flip"/></svg>Switch camera</button>
-            <button class="btn lilac" data-act="mic"><svg><use href="#i-mic"/></svg><span>Turn mic on</span></button>
-            <label class="btn" title="Run the live AI on photos instead of the camera"><svg><use href="#i-up"/></svg>Test with photos<input type="file" accept="image/*" multiple hidden data-photo></label>
-            <button class="btn sm hidden" data-act="recal" id="recalBtn" style="margin-left:auto">↻ Recalibrate line</button>
-            <button class="btn sm sun" data-act="learnBg" title="Take all vehicles off the road, then press"><svg><use href="#i-road"/></svg>Learn empty road</button>
-            <button class="btn sm hidden" data-act="clearBg" id="clearBgBtn"></button>
-            <button class="btn sm" data-act="swapSides" title="Blue strip = where vehicles wait, red strip = past the line. Press if they are the wrong way round.">⇅ Swap sides</button>
+            <button class="btn pri cam-only" data-act="cam"><svg><use href="#i-cam"/></svg><span>Turn camera on</span></button>
+            <button class="btn cam-only" data-act="flip"><svg><use href="#i-flip"/></svg>Switch camera</button>
+            <button class="btn lilac snd-only" data-act="mic"><svg><use href="#i-mic"/></svg><span>Turn mic on</span></button>
+            <label class="btn cam-only" title="Run the live AI on photos instead of the camera"><svg><use href="#i-up"/></svg>Test with photos<input type="file" accept="image/*" multiple hidden data-photo></label>
+            <button class="btn sm hidden cam-only" data-act="recal" id="recalBtn" style="margin-left:auto">↻ Recalibrate line</button>
+            <button class="btn sm sun cam-only" data-act="learnBg" title="Take all vehicles off the road, then press"><svg><use href="#i-road"/></svg>Learn empty road</button>
+            <button class="btn sm hidden cam-only" data-act="clearBg" id="clearBgBtn"></button>
+            <button class="btn sm cam-only" data-act="swapSides" title="Blue strip = where vehicles wait, red strip = past the line. Press if they are the wrong way round.">⇅ Swap sides</button>
             <button class="btn sm" data-act="resetStats">Reset counters</button>
           </div>
         </div>
@@ -441,7 +443,7 @@
           <div class="cardhead"><span class="ico" style="--c:var(--green-d);--c-s:var(--green-s)"><svg><use href="#i-gate"/></svg></span><h3>Gates (2 servos)</h3></div>
           <div class="gates" id="gates"></div>
         </div>
-        <div class="card" style="--i:3">
+        <div class="card snd-only" id="sndCard" style="--i:3">
           <div class="cardhead"><span class="ico" style="--c:var(--lilac-d);--c-s:var(--lilac-s)"><svg><use href="#i-mic"/></svg></span><h3>Sound level</h3><span class="grow"></span><span class="dbbig num" style="font-size:30px"><span class="dbv">--</span><small>dB</small></span></div>
           <div class="meter"><div class="fill"></div><div class="lim"></div></div>
           <canvas class="spark" id="spark" width="600" height="128"></canvas>
@@ -581,6 +583,26 @@
     <header><h2>Forget all data?</h2></header>
     <div class="body"><p>This deletes every vehicle photo, sound clip, road line, rule and setting. You will need to train the AI again.</p></div>
     <footer><button class="btn" data-close>Keep my data</button><button class="btn danger solid" id="cfYes"><svg><use href="#i-trash"/></svg>Yes, forget everything</button></footer>
+  </div>
+</div>
+
+<!-- admin -->
+<div class="scrim" id="adminScrim">
+  <div class="modal small" role="dialog" aria-labelledby="adminH">
+    <header><span class="cardhead" style="margin:0"><span class="ico" style="--c:var(--blue-d);--c-s:var(--blue-s)"><svg><use href="#i-lock"/></svg></span></span><h2 id="adminH">Admin mode</h2><span class="grow"></span><button class="iconbtn" data-close aria-label="Close"><svg><use href="#i-x"/></svg></button></header>
+    <div class="body">
+      <form id="adminLogin" class="admin-login" autocomplete="off">
+        <p class="hint">Enter the admin password to choose what this lab uses.</p>
+        <div class="row" style="margin-top:12px"><input type="password" id="adminPass" class="grow" inputmode="numeric" placeholder="Password" aria-label="Admin password"><button class="btn pri" type="submit">Unlock</button></div>
+        <p class="hint admin-err hidden" id="adminErr">Wrong password – try again.</p>
+      </form>
+      <div id="adminPanel" class="admin-panel hidden">
+        <p class="hint">Switch on what the students should use. Anything switched off is hidden in Training and Live mode. At least one must stay on.</p>
+        <label class="admin-opt"><span class="switch"><input type="checkbox" id="featCam"><span></span></span><span><b>📷 Camera · image recognition</b><small>Stop line, vehicles, line-jump AI, red-light jumps</small></span></label>
+        <label class="admin-opt"><span class="switch"><input type="checkbox" id="featSnd"><span></span></span><span><b>🎤 Sounds · traffic sound AI</b><small>Microphone, horn / siren sounds, loud honks</small></span></label>
+      </div>
+    </div>
+    <footer><button class="btn hidden" id="adminLock">Lock admin</button><button class="btn" data-close>Close</button></footer>
   </div>
 </div>
 

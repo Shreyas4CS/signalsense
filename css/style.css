@@ -857,3 +857,15 @@ ol.easy li::before{content:counter(e);flex:none;width:24px;height:24px;border-ra
 .stepnext .btn:disabled{opacity:.45;cursor:not-allowed}
 @media (max-width:560px){.guide{flex-wrap:wrap}.guide .btn{width:100%}.stepnext .btn{flex:1 1 100%}}
 .stage #freeze{touch-action:none}
+
+/* ===== Admin mode: camera / sound features ===== */
+body.no-cam .cam-only, body.no-snd .snd-only{display:none!important}
+#adminBtn.on{border-color:var(--blue);color:var(--blue-d);background:var(--blue-s)}
+.admin-panel{display:flex;flex-direction:column;gap:12px}
+.admin-opt{display:flex;align-items:center;gap:14px;padding:14px 16px;border:2px solid var(--line);border-radius:16px;cursor:pointer;transition:.2s}
+.admin-opt:has(input:checked){border-color:var(--green);background:var(--green-s)}
+.admin-opt b{display:block;font-size:15px}
+.admin-opt small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.admin-err{color:var(--red-d);font-weight:700;margin-top:8px}
+#adminPass{font-size:18px;letter-spacing:.2em}
+@media (min-width:900px){ body.no-cam #appView .view > .col:not(.rightcol) > .card:first-child{height:auto;min-height:0} }

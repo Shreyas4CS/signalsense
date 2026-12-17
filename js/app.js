@@ -38,6 +38,7 @@ function defaultSettings(){
     ],
     servoDef:{open:90, close:0},
     sound:{calib:100, gate:50},
+    features:{camera:true, sound:true},
     det:{minScore:35, simThresh:55, maxBoxes:5, anyObject:true, autoAlign:true, motion:true, useJudge:false, jumpMode:'zone'}
   };
 }
@@ -233,7 +234,7 @@ async function camStart(){
     if (S.mode==='live' && !Photo.on){ if (video.readyState>=2) startCalibration(); else video.addEventListener('loadeddata', startCalibration, {once:true}); }
   } catch(e){ console.error(e); toast('Camera blocked or not found. Allow camera access in the browser.', 'bad'); Cam.on=false; camUI(); }
 }
-function camStop(){ Cam.stream?.getTracks().forEach(t=>t.stop()); Cam.stream=null; Cam.on=false; video.srcObject=null; tracks=[]; if (!Photo.on){ Hold.on=false; Judge.viol=false; send('SLEEP,1'); logEv('📷 Camera off – traffic signal switched off', 'var(--muted)'); } if (!Photo.on){ Cal.state='idle'; renderCal(); } camUI(); }
+function camStop(){ Cam.stream?.getTracks().forEach(t=>t.stop()); Cam.stream=null; Cam.on=false; video.srcObject=null; tracks=[]; if (!Photo.on && camFeat()){ Hold.on=false; Judge.viol=false; send('SLEEP,1'); logEv('📷 Camera off – traffic signal switched off', 'var(--muted)'); } if (!Photo.on){ Cal.state='idle'; renderCal(); } camUI(); }
 async function camFlip(){
   const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
   if (devs.length > 1){
@@ -1028,7 +1029,7 @@ function pushConfig(save){
   const T=S.settings.timing; send(`CFG,${T.green},${T.yellow},${T.red},${T.maxPhase}`);
   S.settings.servos.forEach((s,i)=>send(`SRV,${i},${s.open},${s.close},${i===0||s.mode==='main'?0:1}`));
   if (save) send('SAVE');
-  send(Cam.on || Photo.on ? 'SLEEP,0' : 'SLEEP,1');
+  send(Cam.on || Photo.on || !camFeat() ? 'SLEEP,0' : 'SLEEP,1');
 }
 
 /* =====================================================================
@@ -1259,7 +1260,7 @@ function showPhoto(i){
 function photoStop(){
   clearInterval(Photo.auto); Photo.auto=null; Photo.on=false; SRC=video; photoC.classList.add('hide'); $('#stage').classList.remove('photo'); tracks=[]; LW.base={}; Judge.hist=[];
   if (Cam.on){ ov.width=video.videoWidth||1280; ov.height=video.videoHeight||720; setStageAR(ov.width, ov.height); if (S.mode==='live') startCalibration(); }
-  else { Hold.on=false; Judge.viol=false; send('SLEEP,1'); Cal.state='idle'; renderCal(); }
+  else { Hold.on=false; Judge.viol=false; if (camFeat()) send('SLEEP,1'); Cal.state='idle'; renderCal(); }
   camUI(); renderPhotoBar(); logEv('🖼️ Photo mode ended', 'var(--muted)');
 }
 function renderPhotoBar(){
@@ -1553,8 +1554,8 @@ const algoName = kind => algoOf(kind)==='nn' ? 'Neural Network' : `KNN (k=${kOf(
 function renderAI(){
   const rows = kind => { const B=Brain[kind], c = kind==='v'?{c:'var(--peach-d)',s:'var(--peach-s)',i:'i-car',t:'Vehicles'}:kind==='s'?{c:'var(--lilac-d)',s:'var(--lilac-s)',i:'i-wave',t:'Sounds'}:{c:'var(--red-d)',s:'var(--red-s)',i:'i-signal',t:'Line jump'};
     const status = !samplesOf(kind).length ? 'no data yet' : B.acc!=null ? `accuracy ${Math.round(B.acc*100)}%${B.stale?' · new data, train again':''}` : B.stale ? 'press Train AI' : B.info;
-    return `<div class="ai-row" style="--c:${c.c};--c-s:${c.s}"><span class="ic">${icon(c.i)}</span><div class="grow"><b>${c.t}: ${algoName(kind)}</b><span>${status}</span></div></div>`; };
-  const vis = `<div class="ai-row" style="--c:var(--blue-d);--c-s:var(--blue-s)"><span class="ic">${icon('i-snap')}</span><div class="grow"><b>Tracker: Google MediaPipe</b><span>EfficientDet-Lite0 object detector + MobileNet-V3 features</span></div></div>`;
+    return `<div class="ai-row ${kind==='s'?'snd-only':'cam-only'}" style="--c:${c.c};--c-s:${c.s}"><span class="ic">${icon(c.i)}</span><div class="grow"><b>${c.t}: ${algoName(kind)}</b><span>${status}</span></div></div>`; };
+  const vis = `<div class="ai-row cam-only" style="--c:var(--blue-d);--c-s:var(--blue-s)"><span class="ic">${icon('i-snap')}</span><div class="grow"><b>Tracker: Google MediaPipe</b><span>EfficientDet-Lite0 object detector + MobileNet-V3 features</span></div></div>`;
   $('#aiRows').innerHTML = vis + rows('v') + rows('s') + rows('j'); $('#aiRows2').innerHTML = vis + rows('v') + rows('s') + rows('j');
   const acc = (kind, el, elt) => { const B=Brain[kind]; $(el).textContent = B.acc!=null ? Math.round(B.acc*100)+'%' : '—'; $(elt).textContent = !samplesOf(kind).length ? 'no data yet' : B.trained ? (B.stale?'new data – train again':B.info) : 'not trained'; };
   acc('v','#accV','#accVt'); acc('s','#accS','#accSt'); acc('j','#accJ','#accJt'); $('#kJwrap').style.display = algoOf('j')==='knn'?'flex':'none';
@@ -1725,11 +1726,16 @@ function setStep(s){ S.step=s; $$('.steps button').forEach(b=>b.setAttribute('ar
 /* the friendly banner at the top of Training: what is needed, what is optional, what to do next */
 function renderGuide(){
   const g=$('#trainGuide'); if (!g) return;
+  if (!camFeat()){   // sound-only lab
+    g.className='guide ok';
+    g.innerHTML=`<span class="gi">🎤</span><div><b>Sound lab: teach the AI traffic sounds.</b><br>Record a <b>Background</b> group plus sounds like <b>Horn</b> or <b>Siren</b>, press <b>Train AI</b>, then go Live and turn the mic on.</div><button class="btn sm pri" data-gonext="live">Go Live →</button>`;
+    return;
+  }
   const hasLine=S.lines.length>0, stale=(Brain.v.stale && S.vSamples.length>0) || (Brain.s.stale && S.sSamples.length>0) || (Brain.j.stale && S.jSamples.length>0);
   g.className = 'guide ' + (hasLine ? 'ok' : 'start');
   g.innerHTML = !hasLine
-    ? `<span class="gi">👋</span><div><b>Start here: mark the stop line on your road.</b><br>That is all Live mode needs to spot red-light jumps. Vehicles, Sounds and Line jump are optional extras.</div>`
-    : `<span class="gi">✅</span><div><b>Stop line saved – you are ready for Live mode!</b>${stale?'<br>You added new photos or sounds: press <b>Train AI</b> so the AI learns them.':'<br>Optional: name your vehicles or teach traffic sounds for extra rules.'}</div><button class="btn sm pri" data-gonext="live">Go Live →</button>`;
+    ? `<span class="gi">👋</span><div><b>Start here: mark the stop line on your road.</b><br>That is all Live mode needs to spot red-light jumps. ${sndFeat()?'Vehicles, Sounds and Line jump are':'Vehicles and Line jump are'} optional extras.</div>`
+    : `<span class="gi">✅</span><div><b>Stop line saved – you are ready for Live mode!</b>${stale?'<br>You added new photos or sounds: press <b>Train AI</b> so the AI learns them.':'<br>Optional: name your vehicles'+(sndFeat()?' or teach traffic sounds':'')+' for extra rules.'}</div><button class="btn sm pri" data-gonext="live">Go Live →</button>`;
   const ln=$('#lineNext'); if (ln) ln.disabled=!hasLine;
 }
 function renderCounts(){
@@ -1762,7 +1768,7 @@ document.addEventListener('click', async e => {
   const go = e.target.closest('[data-go]'); if (go){ go.dataset.go==='lab' ? showApp() : showLanding(); return; }
   const mb = e.target.closest('#modes button'); if (mb) return setMode(mb.dataset.mode);
   const sb = e.target.closest('.steps button'); if (sb) return setStep(sb.dataset.step);
-  const nx = e.target.closest('[data-gonext]'); if (nx){ const to=nx.dataset.gonext; if (to==='live'){ if (!S.lines.length){ toast('Save a stop line first (Step 1)', 'warn'); setStep('line'); return; } setMode('live'); window.scrollTo(0,0); } else { setStep(to); $('#v-train .rightcol')?.scrollTo({top:0,behavior:'smooth'}); } return; }
+  const nx = e.target.closest('[data-gonext]'); if (nx){ const to=nx.dataset.gonext; if (to==='live'){ if (!S.lines.length && camFeat()){ toast('Save a stop line first (Step 1)', 'warn'); setStep('line'); return; } setMode('live'); window.scrollTo(0,0); } else { setStep(to); $('#v-train .rightcol')?.scrollTo({top:0,behavior:'smooth'}); } return; }
   const tb = e.target.closest('.stabs button'); if (tb){ $$('.stabs button').forEach(b=>b.setAttribute('aria-selected', b===tb)); $$('.spane').forEach(p=>p.classList.toggle('on', p.id==='sp-'+tb.dataset.st)); return; }
   const cb = e.target.closest('[data-crop]'); if (cb) return openCrop(cb.dataset.crop);
   const tp = e.target.closest('[data-tp]'); if (tp){ const p=S.pending.find(x=>x.id===tp.dataset.tp); if (p){ p.sel=!p.sel; savePending(); renderTray(); } return; }
@@ -1851,7 +1857,7 @@ $('#cfYes').addEventListener('click', async ()=>{
   toast('All data forgotten. Fresh start! ✨', 'ok');
 });
 document.addEventListener('keydown', e => {
-  if (e.code==='Space' && S.mode==='train' && !$('#appView').classList.contains('hidden') && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement.tagName) && !$('.scrim.on')){ e.preventDefault(); capturePhoto(); }
+  if (e.code==='Space' && S.mode==='train' && camFeat() && !$('#appView').classList.contains('hidden') && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement.tagName) && !$('.scrim.on')){ e.preventDefault(); capturePhoto(); }
 });
 document.addEventListener('keydown', e => { if (e.key==='Escape') closeRules(); if (e.key==='Escape') $$('.scrim.on').forEach(s=>s.classList.remove('on')); });
 
@@ -1878,6 +1884,51 @@ function syncAlgoInputs(){ $('#algoJ').value=algoOf('j'); $('#kJ').value=kOf('j'
 function renderAll(){ renderJ(); renderRuleMini(); renderIgnore(); renderTray(); renderV(); renderS(); renderLines(); renderCounts(); renderGates(); renderSignal(false); }
 
 /* =====================================================================
+   ADMIN MODE – choose what the lab uses: camera (image recognition), sounds, or both.
+   Whatever is switched off is hidden everywhere. (The password only keeps students out of
+   the switches – it is checked in this page, so it is not real security.)
+   ===================================================================== */
+const ADMIN_PASS = '1234';
+const camFeat = () => S.settings.features?.camera !== false;
+const sndFeat = () => S.settings.features?.sound !== false;
+function applyFeatures(quiet){
+  const cam=camFeat(), snd=sndFeat();
+  document.body.classList.toggle('no-cam', !cam); document.body.classList.toggle('no-snd', !snd);
+  if (!cam){ if (Photo.on) photoStop(); if (Cam.on) camStop(); closeFreeze(); }
+  if (!snd && Mic.on) micStop();
+  // sounds-only lab: the Sound level panel moves to the big left side of Live mode (where the camera was)
+  const sc=$('#sndCard'); if (!cam) $('#v-live > .col:not(.rightcol)').append(sc); else $('#gates').closest('.card').after(sc);
+  // the open Training step may just have been hidden → show one that is visible
+  if ((!cam && ['line','veh','jump'].includes(S.step)) || (!snd && S.step==='snd')) setStep(cam ? 'line' : 'snd');
+  send(Cam.on || Photo.on || !cam ? 'SLEEP,0' : 'SLEEP,1');   // no camera in this lab → the signal runs on its own
+  renderGuide(); renderAI(); if (S.mode==='live') renderCal();
+  $('#featCam').checked=cam; $('#featSnd').checked=snd;
+  if (!quiet) logEv(`🔐 Admin: ${cam&&snd?'camera and sounds':cam?'camera only':'sounds only'}`, 'var(--blue)');
+}
+const Admin = { open:false };
+try{ Admin.open = sessionStorage.getItem('ss-admin')==='1'; }catch(e){}
+function renderAdmin(){
+  $('#adminLogin').classList.toggle('hidden', Admin.open); $('#adminPanel').classList.toggle('hidden', !Admin.open);
+  $('#adminLock').classList.toggle('hidden', !Admin.open); $('#adminBtn').classList.toggle('on', Admin.open);
+  $('#featCam').checked=camFeat(); $('#featSnd').checked=sndFeat();
+}
+$('#adminBtn').addEventListener('click', ()=>{ renderAdmin(); $('#adminErr').classList.add('hidden'); $('#adminPass').value=''; $('#adminScrim').classList.add('on'); if (!Admin.open) setTimeout(()=>$('#adminPass').focus(), 60); });
+$('#adminLogin').addEventListener('submit', e=>{
+  e.preventDefault();
+  if ($('#adminPass').value===ADMIN_PASS){ Admin.open=true; try{ sessionStorage.setItem('ss-admin','1'); }catch(err){} renderAdmin(); toast('🔓 Admin mode unlocked', 'ok'); }
+  else { $('#adminErr').classList.remove('hidden'); $('#adminPass').select(); }
+});
+$('#adminLock').addEventListener('click', ()=>{ Admin.open=false; try{ sessionStorage.removeItem('ss-admin'); }catch(err){} renderAdmin(); toast('🔒 Admin mode locked'); });
+['featCam','featSnd'].forEach(id=>$('#'+id).addEventListener('change', e=>{
+  if (!Admin.open){ renderAdmin(); return; }
+  const F=S.settings.features || (S.settings.features={camera:true, sound:true});
+  const cam=$('#featCam').checked, snd=$('#featSnd').checked;
+  if (!cam && !snd){ e.target.checked=true; toast('At least one must stay on – camera or sounds', 'warn'); return; }
+  F.camera=cam; F.sound=snd; saveSettingsDB(); applyFeatures();
+  toast(cam&&snd ? 'Camera and sounds are both on' : cam ? 'Camera only – sound parts are hidden' : 'Sounds only – camera parts are hidden', 'ok');
+}));
+
+/* =====================================================================
    START
    ===================================================================== */
 (async function init(){
@@ -1889,7 +1940,8 @@ function renderAll(){ renderJ(); renderRuleMini(); renderIgnore(); renderTray();
   syncAlgoInputs(); renderAll(); renderResume();
   let view='home'; try{ view=localStorage.getItem('ss-view')||'home'; }catch(e){}
   if (view==='lab' || location.hash==='#lab') showApp();
-  Sim.begin(); Sim.handle('SLEEP,1');   // camera starts off → signal off
+  Sim.begin(); Sim.handle(camFeat() ? 'SLEEP,1' : 'SLEEP,0');   // camera starts off → signal off (sound-only lab: the signal just runs)
+  applyFeatures(true);
   if ([...S.vSamples, ...S.jSamples].some(x=>x.vec && x.vec.length!==1024)) loadMP();   // photos saved without MediaPipe: load it and redo their numbers
   if (S.vSamples.length || S.sSamples.length || S.jSamples.length) trainAll(true);
   logEv('👋 SignalSense started. Signal runs in the simulator until you connect the ESP32.', 'var(--teal)');
