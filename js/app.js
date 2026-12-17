@@ -1048,7 +1048,7 @@ function updateTracks(dets, t){
     const wasLost = best ? best.missed>0 : false;
     if (!best){ best={id:++trackSeq, side:{}, crossT:{}, label:null, conf:0, lastCls:-1e9, seen:0, flash:0}; tracks.push(best); }
     else if (!wasLost && bd > Math.max(W,H)*.12) best.side={};   // jumped too far in one frame: probably a different object
-    Object.assign(best, {x:d.x, y:d.y, w:d.w, h:d.h, cx, cy, cat:d.cat, score:d.score, matched:true, missed:0}); best.seen++;
+    Object.assign(best, {x:d.x, y:d.y, w:d.w, h:d.h, cx, cy, cat:d.cat, score:d.score, matched:true, missed:0, ai:!d.blob}); best.seen++;
     // ask the vehicle brain what this box is (twice a second per vehicle)
     if (MP.ready && S.vSamples.length && t-best.lastCls>500){
       best.lastCls=t;
@@ -1388,6 +1388,14 @@ function zoneFill(ln, s){
   let best=0; for (let k=0;k<ZSEG;k++){ if (n[k]<4) continue; const f=on[k]/n[k]; if (f>best) best=f; }
   return best;
 }
+/* does the AI (MediaPipe) see a vehicle right now, and is any of them past line ln?
+   null = the AI sees no vehicle (e.g. a battery or a toy it doesn't know) → only the pixel watcher decides */
+function aiPast(ln, past){
+  const seen=tracks.filter(tr=>tr.ai && tr.missed===0 && tr.seen>=3); if (!seen.length) return null;
+  const W=VW(), H=VH(), L=lineOf(ln), ax=L.a.x*W, ay=L.a.y*H, bx=L.b.x*W, by=L.b.y*H, len=Math.hypot(bx-ax,by-ay)||1;
+  const dist=(x,y)=>((bx-ax)*(y-ay)-(by-ay)*(x-ax))/len/H*past;
+  return seen.some(tr=>Math.max(dist(tr.x,tr.y), dist(tr.x+tr.w,tr.y), dist(tr.x,tr.y+tr.h), dist(tr.x+tr.w,tr.y+tr.h)) > ZONE.gap+.03);
+}
 function zoneStep(t){
   if (!BGM.mask || t-(BGM.maskT||0)>500) return;
   if (t-(BGM.shakeT||0) < 1000) return;   // the camera just moved: don't judge crossings until the picture is steady
@@ -1406,7 +1414,8 @@ function zoneStep(t){
     // was standing there has left (its nose or shadow may still touch the line – that is not a jump)
     if (Zone.viol && past){
       const f=fs[past]; if (z.occ[past] && f>z.peak) z.peak=f;
-      const back = !z.occ[past] || f < Math.max(ZONE.off, z.peak*.45);
+      // …or the AI can see the vehicle and it is back behind the line (the pixels may still show a "ghost" where it stood)
+      const back = !z.occ[past] || f < Math.max(ZONE.off, z.peak*.45) || aiPast(ln, past)===false;
       if (back){ if (!z.clearT) z.clearT=t; if (t-z.clearT>600){
         Zone.viol=false; z.clearT=0; z.peak=0;
         if (z.occ[past]){ z.occ[past]=false; z.run[past]=0; z.resid[past]=f; }
@@ -1421,7 +1430,10 @@ function zoneEdge(ln, z, s, on, t){
   if (!on) return;
   const other=-s;
   if (ln.behind){                       // we know the wait side: anything arriving past the line = a crossing
-    if (s===-ln.behind) crossedLine(Zone, 'Zone watcher', ln);
+    if (s===-ln.behind){
+      if (aiPast(ln, s)===false) return;   // the AI can see the vehicle and it is NOT past the line: a shadow / ghost, not a jump
+      crossedLine(Zone, 'Zone watcher', ln);
+    }
     return;
   }
   // wait side not known yet: learn it from a vehicle that drives from one strip into the other
