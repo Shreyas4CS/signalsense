@@ -1338,9 +1338,22 @@ function blobDetect(src){
   }
   BGM.shakeFrom=0;   // most of the picture looks new → the camera moved / shook, nothing is a vehicle
   const seen=new Uint8Array(n), st=new Int32Array(n), out=[], SW=src.videoWidth||src.naturalWidth||src.width, SH=src.videoHeight||src.naturalHeight||src.height;
+  const pl=new Int32Array(n), Lc=i=>(d[i*4]+d[i*4+1]+d[i*4+2])*k/3, Lb=i=>(B[i*3]+B[i*3+1]+B[i*3+2])/3;
+  const grad=(L,i)=>{ const x=i%w, y=(i/w)|0, xa=Math.max(0,x-2), xb=Math.min(w-1,x+2), ya=Math.max(0,y-2), yb=Math.min(h-1,y+2);
+    return Math.max(Math.abs(L(y*w+xb)-L(y*w+xa)), Math.abs(L(yb*w+x)-L(ya*w+x))); };
   for (let i=0;i<n;i++){ if (!m[i]||seen[i]) continue; let sp=0, cnt=0, x0=w, y0=h, x1=0, y1=0; st[sp++]=i; seen[i]=1;
-    while (sp){ const k=st[--sp], x=k%w, y=(k/w)|0; cnt++; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y;
+    while (sp){ const k=st[--sp], x=k%w, y=(k/w)|0; pl[cnt++]=k; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y;
       for (const q of [k-1,k+1,k-w,k+w]) if (q>=0 && q<n && m[q] && !seen[q] && Math.abs((q%w)-x)<=1){ seen[q]=1; st[sp++]=q; } }
+    // GHOST check: when a vehicle that was in the "empty road" memory drives away, the bare road it leaves
+    // looks "new". A real object has a sharp outline in the live picture; a ghost has its outline only in the
+    // memory, while the live picture there is plain road → put the live picture into the memory, it is not a vehicle
+    let gC=0, gB=0, nb=0;
+    for (let j=0;j<cnt;j++){ const q=pl[j], x=q%w; if ((x>0&&!m[q-1]) || (x<w-1&&!m[q+1]) || (q>=w&&!m[q-w]) || (q<n-w&&!m[q+w])){ gC+=grad(Lc,q); gB+=grad(Lb,q); nb++; } }
+    if (nb){ gC/=nb; gB/=nb; }
+    if (nb && gB>12 && gB>2.5*gC){
+      for (let j=0;j<cnt;j++){ const q=pl[j]; m[q]=0; BGM.age[q]=0; for (let c=0;c<3;c++) B[q*3+c]=d[q*4+c]*k; }
+      continue;
+    }
     const bw=x1-x0+1, bh=y1-y0+1, fill=cnt/(bw*bh);
     if (cnt < n*.004 || fill < .3) continue;
     const box={x:x0/w*SW, y:y0/h*SH, w:bw/w*SW, h:bh/h*SH, cat:'vehicle', score:.5, blob:true};
