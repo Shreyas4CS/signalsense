@@ -1,8 +1,8 @@
 'use strict';
 /* =====================================================================
    SignalSense – AI Smart Traffic Lab
-   Camera AI : Google MediaPipe ObjectDetector (EfficientDet-Lite0) draws boxes
-               + MediaPipe ImageEmbedder (MobileNet-V3) turns each box into numbers
+   Camera AI : built-in, no download – vehicles are found by comparing with the empty road,
+               and each photo becomes a 204-number fingerprint (colours, layout, edges)
                → KNN or a small Neural Network decides which vehicle it is
    Sound AI  : frequency-band fingerprint from the mic → KNN or Neural Network
    ESP32     : ESP32 over Bluetooth LE (see the ESP32 .ino sketch)
@@ -13,10 +13,6 @@ const BLE_SVC  = '19b10000-e8f2-537e-4f6c-d104768a1214';
 const BLE_CMD  = '19b10001-e8f2-537e-4f6c-d104768a1214';
 const BLE_STAT = '19b10002-e8f2-537e-4f6c-d104768a1214';
 
-/* ---------- MediaPipe ---------- */
-const MP_VERSIONS = ['0.10.35','0.10.22','0.10.21','0.10.20'];
-const DET_MODEL = 'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite';
-const EMB_MODEL = 'https://storage.googleapis.com/mediapipe-models/image_embedder/mobilenet_v3_small/float32/1/mobilenet_v3_small.tflite';
 
 const COLORS = ['#FF7A59','#12B5B0','#8B6CFF','#3D6BFF','#22B573','#E86BB8','#FFB020','#F04A5A'];
 const VEHICLE_CATS = new Set(['car','truck','bus','motorcycle','bicycle','train','airplane','boat']);
@@ -38,7 +34,7 @@ function defaultSettings(){
     ],
     servoDef:{open:90, close:0},
     sound:{calib:100, gate:50},
-    det:{minScore:35, simThresh:55, maxBoxes:5, anyObject:true, autoAlign:true, motion:true, useJudge:true, jumpMode:'zone'}
+    det:{minScore:35, simThresh:75, maxBoxes:5, anyObject:true, autoAlign:true, motion:true, useJudge:false, jumpMode:'zone'}
   };
 }
 function defaultRules(){
@@ -92,7 +88,7 @@ async function loadAll(){
   for (const o of kv){
     if (o.k==='vClasses') S.vClasses = o.v;
     if (o.k==='sClasses') S.sClasses = o.v;
-    if (o.k==='settings'){ S.settings = deepMerge(defaultSettings(), o.v); if (!S.settings.v3){ S.settings.det.minScore=Math.max(35, S.settings.det.minScore); S.settings.v3=true; } if (!S.settings.v4){ S.settings.det.jumpMode='zone'; S.settings.v4=true; } }
+    if (o.k==='settings'){ S.settings = deepMerge(defaultSettings(), o.v); if (!S.settings.v3){ S.settings.det.minScore=Math.max(35, S.settings.det.minScore); S.settings.v3=true; } if (!S.settings.v4){ S.settings.det.jumpMode='zone'; S.settings.v4=true; } if (!S.settings.v5){ S.settings.det.jumpMode='zone'; S.settings.det.useJudge=false; S.settings.det.simThresh=Math.max(75, S.settings.det.simThresh); S.settings.v5=true; } }
     if (o.k==='rules' && Array.isArray(o.v)) S.rules = o.v;
     if (o.k==='algo') S.algo = {...S.algo, ...o.v};
     if (o.k==='pending' && Array.isArray(o.v)) S.pending = o.v;
@@ -200,29 +196,15 @@ async function trainKind(kind, onProg){
    ===================================================================== */
 const video = $('#video'), ov = $('#ov'), octx = ov.getContext('2d'), freeze = $('#freeze'), fctx = freeze.getContext('2d');
 const Cam = { stream:null, facing:'environment', devId:null, on:false };
-const MP = { ready:false, loading:null, det:null, emb:null };
+const MP = { ready:true };   // built-in vision (kept under this name so older code paths keep working)
 let lastTs = 0; const mpTs = () => (lastTs = Math.max(lastTs+1, performance.now()));
 
 function setMpBadge(s){
-  const t = {sleep:['','AI vision: sleeping'], load:['load','Loading AI vision…'], ready:['ok','AI vision ready'], fail:['bad','AI vision failed – check internet']}[s];
+  const t = {sleep:['','AI vision: sleeping'], load:['load','Loading AI vision…'], ready:['ok','Built-in vision ready'], fail:['bad','Vision problem']}[s];
   ['#mpBadge','#mpBadge2'].forEach(id => { const b=$(id); b.className='badge '+t[0]; b.textContent=t[1]; });
 }
-function loadMP(){
-  if (MP.ready) return Promise.resolve(true);
-  if (MP.loading) return MP.loading;
-  setMpBadge('load');
-  MP.loading = (async () => {
-    let vision=null, base='';
-    for (const v of MP_VERSIONS){ try { base=`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${v}`; vision = await import(`${base}/vision_bundle.mjs`); break; } catch(e){ vision=null; } }
-    if (!vision) throw new Error('download failed');
-    const fs = await vision.FilesetResolver.forVisionTasks(`${base}/wasm`);
-    const make = async (Cls, opts) => { try { return await Cls.createFromOptions(fs, {...opts, baseOptions:{...opts.baseOptions, delegate:'GPU'}}); } catch(e){ return await Cls.createFromOptions(fs, {...opts, baseOptions:{...opts.baseOptions, delegate:'CPU'}}); } };
-    MP.det = await make(vision.ObjectDetector, {baseOptions:{modelAssetPath:DET_MODEL}, runningMode:'VIDEO', scoreThreshold:.05, maxResults:12});
-    MP.emb = await make(vision.ImageEmbedder,  {baseOptions:{modelAssetPath:EMB_MODEL}, runningMode:'IMAGE', l2Normalize:true, quantize:false});
-    MP.ready = true; setMpBadge('ready'); return true;
-  })().catch(e => { console.error(e); MP.loading=null; setMpBadge('fail'); if (Date.now()-(MP.failT||0)>15000){ MP.failT=Date.now(); toast('Could not load Google MediaPipe. Check the internet connection and try again.', 'bad'); } return false; });
-  return MP.loading;
-}
+/* built-in vision: everything runs in this page, nothing to download (no MediaPipe) */
+function loadMP(){ if (!MP.ready){ MP.ready=true; } setMpBadge('ready'); return Promise.resolve(true); }
 
 async function camStart(){
   try{
@@ -271,31 +253,47 @@ function cropTo(src, box, pad=.12){
   cropX.drawImage(src, cx-side/2, cy-side/2, side, side, 0, 0, 224, 224);
   return cropC;
 }
-function embedCanvas(c){ const r = MP.emb.embed(c); return l2(r.embeddings[0].floatEmbedding); }
+/* PHOTO FINGERPRINT (replaces MobileNet): a photo becomes 204 numbers the AI can compare –
+   its colours (which colours and how much), its layout (colour of each part of a 4×4 grid)
+   and its shape (which way the edges point in each part of the grid). */
+const FP_DIM = 204, fpC = Object.assign(document.createElement('canvas'), {width:48, height:48}), fpX = fpC.getContext('2d', {willReadFrequently:true});
+function embedCanvas(c){
+  fpX.drawImage(c, 0, 0, 48, 48); const d=fpX.getImageData(0,0,48,48).data, N=48*48;
+  const col=new Float32Array(28), lay=new Float32Array(48), edg=new Float32Array(128), L=new Float32Array(N);
+  for (let i=0;i<N;i++){
+    const r=d[i*4], g=d[i*4+1], b=d[i*4+2], mx=Math.max(r,g,b), mn=Math.min(r,g,b), x=i%48, y=(i/48)|0, cell=((y/12)|0)*4+((x/12)|0);
+    L[i]=r*.3+g*.59+b*.11;
+    const sat = mx ? (mx-mn)/mx : 0;
+    if (sat<.2 || mx<40) col[24+Math.min(3,(L[i]/64)|0)]++; else col[(((rgbHue(r,g,b)*12)|0)%12)*2 + (sat>.55?1:0)]++;
+    lay[cell*3]+=r; lay[cell*3+1]+=g; lay[cell*3+2]+=b;
+  }
+  for (let y=1;y<47;y++) for (let x=1;x<47;x++){ const i=y*48+x, gx=L[i+1]-L[i-1], gy=L[i+48]-L[i-48], m=Math.hypot(gx,gy); if (m<8) continue;
+    let a=Math.atan2(gy,gx); if (a<0) a+=Math.PI; edg[(((y/12)|0)*4+((x/12)|0))*8 + Math.min(7,(a/Math.PI*8)|0)] += m; }
+  // centre the layout (so "a bit darker" does not look like a different object), soften the histograms, then join the parts
+  let lm=0; for (const v of lay) lm+=v/48; for (let i=0;i<48;i++) lay[i]-=lm;
+  for (let i=0;i<28;i++) col[i]=Math.sqrt(col[i]); for (let i=0;i<128;i++) edg[i]=Math.sqrt(edg[i]);
+  const out=new Float32Array(FP_DIM), put=(arr, off, wt)=>{ const n=l2(arr); for (let i=0;i<arr.length;i++) out[off+i]=n[i]*wt; };
+  put(col,0,1); put(lay,28,.8); put(edg,76,1);
+  return l2(out);
+}
+/* photos saved with the old MediaPipe numbers get new fingerprints from their saved thumbnails */
+async function refingerprint(){
+  const old=[...S.vSamples.map(x=>['vehicles',x]), ...S.jSamples.map(x=>['jumps',x])].filter(([,x])=>x.thumb && (!x.vec || x.vec.length!==FP_DIM));
+  if (!old.length) return;
+  for (const [store,x] of old){ try{ const im=new Image(); im.src=x.thumb; await im.decode(); x.vec=embedCanvas(im); DB.put(store, x); }catch(e){} }
+  Brain.v.stale=true; Brain.j.stale=true; Brain.v.mlp=null; Brain.j.mlp=null; renderCounts();
+  toast(`Updated ${old.length} saved photo${old.length===1?'':'s'} for the new built-in vision – the AI is re-learning them`, 'ok');
+}
 const iou = (a,b) => { const x1=Math.max(a.x,b.x), y1=Math.max(a.y,b.y), x2=Math.min(a.x+a.w,b.x+b.w), y2=Math.min(a.y+a.h,b.y+b.h), i=Math.max(0,x2-x1)*Math.max(0,y2-y1); return i/((a.w*a.h+b.w*b.h-i)||1); };
 // a toy vehicle is never a long thin strip (the road / tape), never huge and never a speck
 function shapeOk(d, W, H){ const ar=d.w/d.h, A=d.w*d.h; return d.w < W*.55 && d.h < H*.6 && A < W*H*.2 && A > W*H*.0015 && ar < 3.2 && ar > 1/3.2; }
-function detect(src, raw){
-  const r = MP.det.detectForVideo(src, mpTs()), D = S.settings.det, W = src.videoWidth||src.naturalWidth||src.width, H = src.videoHeight||src.naturalHeight||src.height;
-  const minS = D.minScore/100 * (raw ? .6 : 1);
-  let out = (r.detections||[]).map(d => ({x:d.boundingBox.originX, y:d.boundingBox.originY, w:d.boundingBox.width, h:d.boundingBox.height, cat:d.categories[0]?.categoryName||'object', score:d.categories[0]?.score||0}))
-    .filter(d => d.score >= minS && d.cat!=='person' && (D.anyObject || VEHICLE_CATS.has(d.cat)) && shapeOk(d, W, H));
-  // remove duplicate boxes on the same object
-  out.sort((a,b)=>b.score-a.score); out = out.filter((d,i)=>out.slice(0,i).every(o=>iou(o,d)<.5));
-  // skip spots learned from the empty road (tape edges, shadows, marks …)
-  if (!raw && S.ignore.length) out = out.filter(d => S.ignore.every(z => iou(d, {x:z.x*W, y:z.y*H, w:z.w*W, h:z.h*H}) < .35));
-  return out;
-}
+function detect(){ return []; }   // (MediaPipe boxes removed – vehicles are found by comparing with the empty road)
 /* "Learn empty road": watch the road with no vehicles for 3 s and remember every false box */
 const BgLearn = { until:0, seen:[] , frames:0 };
 function learnBackground(){
-  if (!Cam.on){ toast('Turn the camera on first 📷'); return; }
-  if (!MP.ready){   // no MediaPipe needed: just remember how the empty road looks
-    if (SRC===video){ bgCapture(video); LW.base={}; Zone.reset(); toast('Empty road remembered ✔ – vehicles are found by comparing with it', 'ok'); logEv('🛣️ Learned the empty road', 'var(--sun)'); }
-    loadMP(); return; }
-  BgLearn.until = performance.now()+3000; BgLearn.seen=[]; BgLearn.frames=0; tracks=[];
-  toast('Learning the empty road… keep vehicles off the road for 3 seconds 🛣️');
-  const b=$('[data-act="learnBg"]'); b.disabled=true; b.innerHTML='<span class="recring" style="border-color:rgba(61,42,0,.3);border-top-color:#3D2A00"></span>Learning…';
+  if (!Cam.on && !Photo.on){ toast('Turn the camera on first 📷'); return; }
+  bgCapture(SRC); LW.base={}; Zone.reset(); tracks=[];
+  toast('Empty road remembered ✔ – anything new on the road is now a vehicle', 'ok'); logEv('🛣️ Learned the empty road', 'var(--sun)');
 }
 function bgStep(t){
   const W=VW(), H=VH(); BgLearn.frames++;
@@ -648,6 +646,7 @@ function perpTo(L, tape, A){ const nx=(tape.b.x-tape.a.x)*A, ny=tape.b.y-tape.a.
 const plainLine = ln => { const {_a,_b,_tape,...rest}=ln; return rest; };
 function alignLines(force){
   if (!force && !S.settings.det.autoAlign){ LW.lock=true; return; }   // follow switched off: keep the line where it was locked
+  if (!force && tracks.some(tr=>tr.missed===0 && tr.seen>=3)){ if (LW.lock===undefined || LW.lock===null) LW.lock=true; return; }   // a vehicle is on the road: it may cover the tape – keep the line still
   const A=VW()/VH(); let locked=0;
   for (const ln of S.lines){
     const cur=lineOf(ln); let r=findTape(SRC, VW(), VH(), ln._tape || cur, ln.pol, ln.col); if (!r) continue;
@@ -659,7 +658,7 @@ function alignLines(force){
     const prev=ln._tape;
     if (prev){ const pv={x:(prev.b.x-prev.a.x)*A, y:prev.b.y-prev.a.y}, nv={x:(r.b.x-r.a.x)*A, y:r.b.y-r.a.y};
       if (pv.x*nv.x+pv.y*nv.y<0) r={a:r.b, b:r.a};                    // keep the same direction as before
-      const pl=Math.hypot(pv.x,pv.y), nl=Math.hypot(nv.x,nv.y); if (nl<pl*.45 || nl>pl*2.2) continue; }  // sudden big change = not our tape
+      const pl=Math.hypot(pv.x,pv.y), nl=Math.hypot(nv.x,nv.y), lo = Cal.state==='calib' ? .45 : .85, hi = Cal.state==='calib' ? 2.2 : 1.18; if (nl<pl*lo || nl>pl*hi) continue; }   // after locking: a much shorter tape = something covers part of it – ignore  // sudden big change = not our tape
     else if (ln.tapeRef){ const pv={x:(ln.tapeRef.b.x-ln.tapeRef.a.x), y:ln.tapeRef.b.y-ln.tapeRef.a.y}, nv={x:r.b.x-r.a.x, y:r.b.y-r.a.y}; if (pv.x*nv.x+pv.y*nv.y<0) r={a:r.b, b:r.a}; }
     ln._tape=r;
     const na=fromRel(r, ln.rel.a, A), nb=fromRel(r, ln.rel.b, A), k=prev?.5:1;
@@ -1012,7 +1011,7 @@ function updateTracks(dets, t){
   }
   tracks = tracks.filter(tr=>{ if (!tr.matched) tr.missed=(tr.missed||0)+1; return tr.missed<40; });
   holdStep(t);
-  const n = tracks.filter(tr=>tr.missed===0).length; if (n!==Stats.now) setStat('now', n);
+  const n = tracks.filter(tr=>tr.missed===0 && tr.seen>=3).length; if (n!==Stats.now) setStat('now', n);
   fire('count', {n});
 }
 function vehName(tr){ const c = tr.label && clsById('v', tr.label); return c ? c.name : 'Vehicle'; }
@@ -1156,7 +1155,7 @@ function drawOverlay(t){
     S.ignore.forEach(z=>{ octx.fillRect(z.x*W,z.y*H,z.w*W,z.h*H); octx.strokeRect(z.x*W,z.y*H,z.w*W,z.h*H); }); octx.restore();
     if (BgLearn.until){ octx.fillStyle='rgba(255,176,32,.18)'; octx.fillRect(0,0,W,H); }
     if (zoneOn() && (Cal.state==='locked' || Cal.state==='search')) S.lines.forEach(ln=>drawZones(octx, ln, W, H, sc));
-    for (const tr of tracks){ if (tr.missed>2) continue;
+    for (const tr of tracks){ if (tr.missed>2 || tr.seen<3) continue;   // a box must be there for 3 looks in a row (no flicker ghosts)
       const c = tr.label && clsById('v', tr.label), alert = t - tr.flash < 1500 && Sig.state==='R';
       const base = VEHICLE_CATS.has(tr.cat) ? tr.cat[0].toUpperCase()+tr.cat.slice(1) : 'Vehicle';
       const label = c ? `${c.name} ${Math.round(tr.conf*100)}% · #${tr.id}` : `${base}${S.vSamples.length?' (not trained)':''} · #${tr.id}`;
@@ -1227,7 +1226,7 @@ function startCalibration(){
   Object.assign(Cal, {state:'calib', hist:[], t0:performance.now(), lostT:0, prog:0}); renderCal();
 }
 /* =====================================================================
-   EMPTY-ROAD DETECTOR (backup for MediaPipe)
+   EMPTY-ROAD DETECTOR (finds every vehicle)
    Remembers what the empty road looks like. Anything new on it (a toy car, even on
    the black tape) shows up as a "blob" and gets a box.
    ===================================================================== */
@@ -1245,11 +1244,18 @@ function bgCapture(src){
 function blobDetect(src){
   if (!BGM.ready) return [];
   src=src||video; const d=bgFrame(src), w=BGM.w, h=BGM.h, n=w*h, B=BGM.base, fg=new Uint8Array(n);
+  // the camera brightens / darkens the whole picture by itself – undo that before comparing
+  let sc=0, sb=0; for (let i=0;i<n;i+=2){ sc+=d[i*4]+d[i*4+1]+d[i*4+2]; sb+=B[i*3]+B[i*3+1]+B[i*3+2]; }
+  const k=clamp(sb/(sc||1), .6, 1.6);
+  const differs=(i,j)=>{ const r=d[i*4]*k, g=d[i*4+1]*k, b=d[i*4+2]*k, r0=B[j*3], g0=B[j*3+1], b0=B[j*3+2];
+    const s=r+g+b+1, s0=r0+g0+b0+1, dl=Math.abs(s-s0)/3, dc=(Math.abs(r/s-r0/s0)+Math.abs(g/s-g0/s0)+Math.abs(b/s-b0/s0))*255;   // colour change (ignores soft shadows)
+    return dc>34 && (s>90 || s0>90) || dl>70; };
   for (let i=0;i<n;i++){
-    const r=d[i*4], g=d[i*4+1], b=d[i*4+2], r0=B[i*3], g0=B[i*3+1], b0=B[i*3+2];
-    const s=r+g+b+1, s0=r0+g0+b0+1, dl=Math.abs(s-s0)/3;
-    const dc=(Math.abs(r/s-r0/s0)+Math.abs(g/s-g0/s0)+Math.abs(b/s-b0/s0))*255;   // colour change (ignores soft shadows)
-    const on = dc>34 && (s>90 || s0>90) || dl>70;
+    const x=i%w, y=(i/w)|0;
+    // a pixel only counts as "new" if it matches NONE of the empty-road pixels around it:
+    // a camera that shakes by a pixel then no longer makes the tape edges look like vehicles
+    let on=differs(i,i);
+    if (on) for (let dy=-1; dy<=1 && on; dy++) for (let dx=-1; dx<=1; dx++){ if (!dx && !dy) continue; const xx=x+dx, yy=y+dy; if (xx<0||yy<0||xx>=w||yy>=h) continue; if (!differs(i, yy*w+xx)){ on=false; break; } }
     if (on){ fg[i]=1; if (++BGM.age[i]>380){ for (let j=0;j<3;j++) B[i*3+j]+=(d[i*4+j]-B[i*3+j])*.05; } }  // parked for ~25 s → becomes road
     else { BGM.age[i]=0; for (let j=0;j<3;j++) B[i*3+j]+=(d[i*4+j]-B[i*3+j])*.03; }                      // slowly follow the light
   }
@@ -1279,7 +1285,7 @@ function blobDetect(src){
 const ZONE = { gap:.02, width:.14, on:.12, off:.06 };
 const Zone = { st:{}, viol:false, rule:null, occ:{}, reset(){ this.st={}; this.viol=false; this.rule=null; this.occ={}; } };
 const zoneMode = () => S.settings.det.jumpMode==='zone' || (S.settings.det.jumpMode==='both' && !judgeActive());
-const zoneOn = () => S.mode==='live' && zoneMode() && SRC===video && BGM.ready && !!S.lines.length;
+const zoneOn = () => S.mode==='live' && zoneMode() && BGM.ready && !!S.lines.length;
 /* share of "something new" pixels in the strip on side s (+1/-1) of line ln */
 function zoneFill(ln, s){
   const m=BGM.mask; if (!m) return 0;
@@ -1328,19 +1334,19 @@ function swapSides(){
   S.lines.forEach(ln=>{ ln.behind = ln.behind ? -ln.behind : 1; DB.put('lines', plainLine(ln)); }); Zone.reset();
   toast('Swapped: the blue strip is where vehicles wait, the red strip is past the line', 'ok');
 }
-/* MediaPipe boxes + empty-road blobs that MediaPipe missed */
+/* vehicles = blobs that are new compared with the empty road */
 function detectAll(){
-  const dets = MP.ready ? detect(SRC) : [];
-  if (!(S.settings.det.motion || zoneMode()) || !BGM.ready || SRC!==video) return dets;   // empty-road compare only works on the live camera
+  const dets = [];
+  if (!BGM.ready) return dets;   // vehicles = anything new compared with the remembered empty road
   const W=VW(), H=VH();
-  let blobs=blobDetect(video);
+  let blobs=blobDetect(SRC);
   if (S.ignore.length) blobs=blobs.filter(b=>S.ignore.every(z=>iou(b,{x:z.x*W,y:z.y*H,w:z.w*W,h:z.h*H})<.35));
   const extra=blobs.filter(b=>dets.every(d=>iou(b,d)<.25 && !(b.x>=d.x-5 && b.y>=d.y-5 && b.x+b.w<=d.x+d.w+5 && b.y+b.h<=d.y+d.h+5)));
   return dets.concat(extra);
 }
 
 function lockLine(){
-  if ((S.settings.det.motion || zoneMode()) && SRC===video) bgCapture(video);
+  bgCapture(SRC);
   Zone.reset();
   Cal.state='locked'; tracks=[]; LW.base={}; renderCal();
   logEv('🔒 Stop line locked – the AI is now watching for vehicles', 'var(--blue)'); toast('🔒 Line locked – vehicle detection started', 'ok');
@@ -1383,7 +1389,7 @@ function loop(t){
   const live = S.mode==='live' && (Photo.on || (Cam.on && video.readyState>=2));
   if (live && t-(LW.alignT||0)>250){ LW.alignT=t; try{ calStep(t); }catch(e){ console.warn(e); } }
   if (live && Cal.state==='search') holdStep(t);   // keep a red-light hold going while the line is found again
-  if (live && detecting() && (MP.ready || zoneMode()) && t-lastDetT>70){   // vehicles are only detected after the line is locked
+  if (live && detecting() && t-lastDetT>70){   // vehicles are only detected after the line is locked
     lastDetT=t;
     try{ if (BgLearn.until) bgStep(t); else { updateTracks(detectAll(), t); if (zoneOn()) zoneStep(t); else lineWatch(t); judgeStep(t); } } catch(e){ console.warn(e); }
   }
@@ -1412,10 +1418,10 @@ function toast(msg, kind){
    TRAIN STEP UI
    ===================================================================== */
 const ALGO_TXT = {
-  j:{knn:k=>`<b>K-Nearest Neighbours (k=${k})</b> · the strip around the stop line becomes 1024 numbers (MobileNet-V3); the ${k} most similar line photos vote: behind, crossed or empty.`,
-     nn:()=>`<b>Neural Network</b> · the strip around the stop line becomes 1024 numbers (MobileNet-V3) and a small neural network decides: behind, crossed or empty.`},
-  v:{knn:k=>`<b>K-Nearest Neighbours (k=${k})</b> · MediaPipe EfficientDet boxes the object, MobileNet-V3 turns it into 1024 numbers, then the AI finds the ${k} most similar training photos and lets them vote.`,
-     nn:()=>`<b>Neural Network</b> · MediaPipe EfficientDet boxes the object, MobileNet-V3 turns it into 1024 numbers, then a small neural network (1 hidden layer) that learned from your photos picks the vehicle.`},
+  j:{knn:k=>`<b>K-Nearest Neighbours (k=${k})</b> · the strip around the stop line becomes a 204-number fingerprint; the ${k} most similar line photos vote: behind, crossed or empty.`,
+     nn:()=>`<b>Neural Network</b> · the strip around the stop line becomes a 204-number fingerprint and a small neural network decides: behind, crossed or empty.`},
+  v:{knn:k=>`<b>K-Nearest Neighbours (k=${k})</b> · the empty-road compare boxes the object, its photo becomes a 204-number fingerprint (colours, layout, edges), then the AI finds the ${k} most similar training photos and lets them vote.`,
+     nn:()=>`<b>Neural Network</b> · the empty-road compare boxes the object, its photo becomes a 204-number fingerprint, then a small neural network (1 hidden layer) that learned from your photos picks the vehicle.`},
   s:{knn:k=>`<b>K-Nearest Neighbours (k=${k})</b> · the mic sound is split into 32 frequency bands (a “sound fingerprint”), then the ${k} closest recorded clips vote.`,
      nn:()=>`<b>Neural Network</b> · the 32-band sound fingerprint goes through a small neural network (32 hidden neurons) trained on your clips.`}
 };
@@ -1424,7 +1430,7 @@ function renderAI(){
   const rows = kind => { const B=Brain[kind], c = kind==='v'?{c:'var(--peach-d)',s:'var(--peach-s)',i:'i-car',t:'Vehicles'}:kind==='s'?{c:'var(--lilac-d)',s:'var(--lilac-s)',i:'i-wave',t:'Sounds'}:{c:'var(--red-d)',s:'var(--red-s)',i:'i-signal',t:'Line jump'};
     const status = !samplesOf(kind).length ? 'no data yet' : B.acc!=null ? `accuracy ${Math.round(B.acc*100)}%${B.stale?' · new data, train again':''}` : B.stale ? 'press Train AI' : B.info;
     return `<div class="ai-row" style="--c:${c.c};--c-s:${c.s}"><span class="ic">${icon(c.i)}</span><div class="grow"><b>${c.t}: ${algoName(kind)}</b><span>${status}</span></div></div>`; };
-  const vis = `<div class="ai-row" style="--c:var(--blue-d);--c-s:var(--blue-s)"><span class="ic">${icon('i-snap')}</span><div class="grow"><b>Tracker: Google MediaPipe</b><span>EfficientDet-Lite0 object detector + MobileNet-V3 features</span></div></div>`;
+  const vis = `<div class="ai-row" style="--c:var(--blue-d);--c-s:var(--blue-s)"><span class="ic">${icon('i-snap')}</span><div class="grow"><b>Finder: built-in empty-road compare</b><span>No download · works with any toy · fingerprint of colours, layout and edges</span></div></div>`;
   $('#aiRows').innerHTML = vis + rows('v') + rows('s') + rows('j'); $('#aiRows2').innerHTML = vis + rows('v') + rows('s') + rows('j');
   const acc = (kind, el, elt) => { const B=Brain[kind]; $(el).textContent = B.acc!=null ? Math.round(B.acc*100)+'%' : '—'; $(elt).textContent = !samplesOf(kind).length ? 'no data yet' : B.trained ? (B.stale?'new data – train again':B.info) : 'not trained'; };
   acc('v','#accV','#accVt'); acc('s','#accS','#accSt'); acc('j','#accJ','#accJt'); $('#kJwrap').style.display = algoOf('j')==='knn'?'flex':'none';
@@ -1567,14 +1573,14 @@ function showApp(){ $('#landing').classList.add('hidden'); $('#appView').classLi
 function showLanding(){ $('#appView').classList.add('hidden'); $('#landing').classList.remove('hidden'); try{localStorage.setItem('ss-view','home');}catch(e){} window.scrollTo(0,0); renderResume(); }
 function renderResume(){ const n=S.vSamples.length+S.sSamples.length+S.lines.length; $('#resumeBox').classList.toggle('hidden', !n); $('#resumeTxt').textContent = `${S.vSamples.length} photos · ${S.sSamples.length} sound clips · ${S.lines.length} line${S.lines.length===1?'':'s'}`; }
 function landingFx(){
-  const words=['Train with your own toys','Google MediaPipe tracking','KNN & Neural Networks','ESP32 over Bluetooth LE','Horn-o-meter in decibels','Red-light jumper alerts','Write your own traffic rules','2 servo gates','4-digit countdown'];
+  const words=['Train with your own toys','Built-in vision, no download','KNN & Neural Networks','ESP32 over Bluetooth LE','Horn-o-meter in decibels','Red-light jumper alerts','Write your own traffic rules','2 servo gates','4-digit countdown'];
   $('#marq').innerHTML = [...words,...words].map(w=>`<span>${w}</span>`).join('');
   $$('.yr').forEach(e=>e.textContent=new Date().getFullYear());
   const L=[[4,'#3D6BFF'],[6,'#8B6CFF'],[3,'#22B573']], X=[60,250,440]; let ln='', nd='';
   const pos=L.map(([n],li)=>Array.from({length:n},(_,i)=>({x:X[li],y:16+(i+.5)*(150/n)})));
   for(let l=0;l<2;l++) pos[l].forEach((a,i)=>pos[l+1].forEach((b,j)=> ln+=`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${(i+j)%3===0?'#3D6BFF':'#DCE3F5'}" stroke-width="1.6" ${(i+j)%3===0?'stroke-dasharray="6 6" style="animation:dash 1s linear infinite"':''}/>`));
   pos.forEach((col,li)=>col.forEach((p,i)=> nd+=`<circle cx="${p.x}" cy="${p.y}" r="11" fill="${L[li][1]}" style="transform-box:fill-box;transform-origin:center;animation:nod 2.4s ease-in-out ${(li*3+i)*.15}s infinite"/>`));
-  $('#heroNet').innerHTML=`<svg viewBox="0 0 500 186">${ln}${nd}<text x="60" y="182" text-anchor="middle" font-size="12" font-weight="700" fill="#626B89">1024 numbers</text><text x="250" y="182" text-anchor="middle" font-size="12" font-weight="700" fill="#626B89">hidden neurons</text><text x="440" y="182" text-anchor="middle" font-size="12" font-weight="700" fill="#626B89">Car / Bus / …</text></svg>`;
+  $('#heroNet').innerHTML=`<svg viewBox="0 0 500 186">${ln}${nd}<text x="60" y="182" text-anchor="middle" font-size="12" font-weight="700" fill="#626B89">204 numbers</text><text x="250" y="182" text-anchor="middle" font-size="12" font-weight="700" fill="#626B89">hidden neurons</text><text x="440" y="182" text-anchor="middle" font-size="12" font-weight="700" fill="#626B89">Car / Bus / …</text></svg>`;
   const io = 'IntersectionObserver' in window ? new IntersectionObserver(es=>es.forEach(e=>{ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target);} }),{threshold:.12}) : null;
   $$('.reveal').forEach((el,i)=>{ el.style.transitionDelay=(i%5)*70+'ms'; io ? io.observe(el) : el.classList.add('in'); });
   const top=$('#lTop'); addEventListener('scroll',()=>top.classList.toggle('scrolled', scrollY>10), {passive:true});
@@ -1664,7 +1670,7 @@ document.addEventListener('click', async e => {
     case 'swapSides': swapSides(); break;
     case 'useSaved': S.lines.forEach(l=>{ l._a=l._b=l._tape=null; }); lockLine(); break;
     case 'goLine': setMode('train'); setStep('line'); break;
-    case 'noLineGo': if ((S.settings.det.motion || zoneMode()) && SRC===video) bgCapture(video); Cal.state='noline-go'; renderCal(); logEv('▶️ Watching vehicles without a stop line', 'var(--blue)'); break;
+    case 'noLineGo': bgCapture(SRC); Cal.state='noline-go'; renderCal(); logEv('▶️ Watching vehicles without a stop line', 'var(--blue)'); break;
     case 'clearBg': S.ignore=[]; DB.kv('ignore', S.ignore); renderIgnore(); toast('Ignored spots forgotten'); break;
     case 'cropUse': { if (Crop.box){ const targets = $('#cropAll').checked ? S.pending.filter(p=>p.sel||p===Crop.p) : [Crop.p]; targets.forEach(p=>p.box={...Crop.box}); } else Crop.p.box=null; savePending(); renderTray(); $('#cropScrim').classList.remove('on'); break; }
     case 'cropClear': Crop.box=null; drawCrop(); break;
@@ -1760,6 +1766,8 @@ function renderAll(){ renderJ(); renderRuleMini(); renderIgnore(); renderTray();
   let view='home'; try{ view=localStorage.getItem('ss-view')||'home'; }catch(e){}
   if (view==='lab' || location.hash==='#lab') showApp();
   Sim.begin(); Sim.handle('SLEEP,1');   // camera starts off → signal off
+  setMpBadge('ready');
+  await refingerprint();   // old MediaPipe photo numbers → new built-in fingerprints
   if (S.vSamples.length || S.sSamples.length || S.jSamples.length) trainAll(true);
   logEv('👋 SignalSense started. Signal runs in the simulator until you connect the ESP32.', 'var(--teal)');
   requestAnimationFrame(loop);
