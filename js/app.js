@@ -404,7 +404,7 @@ function crossedLine(who, by, ln){
   }
 }
 /* live: classify the line strip a few times a second, smooth it, and react */
-const Judge = { hist:[], state:null, conf:0, last:0, viol:false, rule:null, armed:false, unsureT:0 };
+const Judge = { hist:[], state:null, conf:0, last:0, viol:false, rule:null, armed:false, unsureT:0, jumped:false };
 function judgeActive(){ return S.settings.det.useJudge && S.settings.det.jumpMode==='both' && S.jSamples.length>0 && new Set(S.jSamples.map(x=>x.cls)).size>=2 && MP.ready; }
 function judgeStep(t){
   if (!judgeActive()){ Judge.state=null; return; }
@@ -415,7 +415,12 @@ function judgeStep(t){
   const cnt={}; Judge.hist.forEach(c=>{ cnt[c]=(cnt[c]||0)+1; });
   const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0], next = top && top[1]>=3 ? top[0] : 'unsure';
   Judge.conf=p.conf;
-  if (next==='behind' || next==='empty') Judge.armed=true;          // a new crossing can be counted after this
+  if (next==='behind' || next==='empty'){ Judge.armed=true; Judge.jumped=false; }   // a new crossing can be counted after this
+  // the red-light jumper is still over the line after a "not sure" moment (a hand, glare, a wobble): hold the red again
+  // (before, the hold was dropped after 2 s of "not sure" and never came back, so the red counted down with the car still over)
+  if (next==='crossed' && Judge.jumped && !Judge.viol && Sig.state==='R' && Judge.rule){
+    Judge.viol=true; logEv('⛔ Line-jump AI: the vehicle is still over the line – red stays on', 'var(--red)');
+  }
   if (next==='unsure'){ if (!Judge.unsureT) Judge.unsureT=t; } else Judge.unsureT=0;
   // hold ends when the AI no longer says "crossed": straight away for behind/empty, after 2 s of "not sure"
   if (Judge.viol && next!=='crossed' && (next!=='unsure' || t-Judge.unsureT>2000)){
@@ -427,6 +432,7 @@ function judgeStep(t){
   if (next==='crossed' && Judge.armed){   // a vehicle just went over the line (counted once until it goes back)
     Judge.armed=false;
     crossedLine(Judge, 'Line-jump AI', S.lines[0]);
+    Judge.jumped = Judge.viol;   // remember it was a red-light jump until the vehicle goes back
   }
   renderHud();
 }
@@ -959,7 +965,7 @@ function onStatus(str){
   const p = String(str).trim().split(','); if (p[0]!=='S') return;
   const st=p[1], rem=+p[2]||0;
   if (st!==Sig.state || rem>Sig.total){ Sig.total=Math.max(rem,1); }
-  if (st!==Sig.state){ if (st!=='R'){ tracks.forEach(tr=>tr.viol=null); Hold.on=false; Judge.viol=false; Zone.viol=false; } Sig.prevState=Sig.state; Sig.state=st; logEv(st==='R'?'🔴 Light turned RED – gate 1 closes':st==='G'?'🟢 Light turned GREEN – gate 1 opens':'🟡 Light turned YELLOW', st==='R'?'var(--red)':st==='G'?'var(--green)':'var(--sun)', true); }
+  if (st!==Sig.state){ if (st!=='R'){ tracks.forEach(tr=>tr.viol=null); Hold.on=false; Judge.viol=false; Judge.jumped=false; Zone.viol=false; } Sig.prevState=Sig.state; Sig.state=st; logEv(st==='R'?'🔴 Light turned RED – gate 1 closes':st==='G'?'🟢 Light turned GREEN – gate 1 opens':'🟡 Light turned YELLOW', st==='R'?'var(--red)':st==='G'?'var(--green)':'var(--sun)', true); }
   const changed = rem!==Sig.remain; Sig.remain=rem; Sig.paused=p[3]==='1'; Sig.sleep=p[4]==='1';
   renderSignal(changed);
 }
