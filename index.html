@@ -295,12 +295,12 @@
         <div class="step on" id="st-line">
           <h3>Step 1 · Mark the stop line <span class="need">Needed</span></h3>
           <p class="hint">This is the only thing Live mode needs. When a vehicle goes past this line on red, your rules kick in.</p>
-          <ol class="easy"><li><span>Point the camera at your road so the whole tape is visible.</span></li><li><span>Press <b>Take road photo</b>. The app finds the tape and puts the stop line on it.</span></li><li><span>Not right? Tap <b>two points</b> on the photo. Then press <b>Save line</b>.</span></li></ol>
+          <ol class="easy"><li><span>Point the camera at your road so the whole tape is visible.</span></li><li><span>Press <b>Take road photo</b> (or upload one).</span></li><li><span><b>Drag along your tape</b> to draw the stop line. Drag the round ends, or the line itself, to adjust it. Any tape colour works.</span></li><li><span>Press <b>Save line</b>. The app learns your tape colour so it can find it again in Live mode.</span></li></ol>
           <div class="row" style="margin-bottom:12px">
             <button class="btn blue" data-act="snapRoad"><svg><use href="#i-snap"/></svg>Take road photo</button>
             <label class="btn"><svg><use href="#i-up"/></svg>Upload photo<input type="file" accept="image/*" hidden id="roadUp"></label>
             <button class="btn when-edit" data-act="clearPts">Redo points</button>
-            <button class="btn sun when-edit" data-act="findLine">✨ Find tape line</button>
+            <button class="btn sun when-edit" data-act="findLine" title="Moves your line onto the tape next to it">✨ Snap to tape</button>
           </div>
           <div class="row when-edit">
             <input type="text" id="lineName" class="grow" value="Stop line" maxlength="24" aria-label="Line name">
@@ -308,6 +308,7 @@
             <button class="btn" data-act="cancelLine">Close photo</button>
           </div>
           <div class="linelist" id="lineList"></div>
+          <label class="row" style="margin-top:12px;font-weight:700;font-size:14px"><span class="switch"><input type="checkbox" data-set="det.autoAlign"><span></span></span>Follow the tape if the camera moves (turn off to keep the line exactly where you drew it)</label>
           <div class="stepnext"><button class="btn pri" data-gonext="live" id="lineNext">Ready! Go to Live mode →</button><button class="btn" data-gonext="veh">Next: name your vehicles (optional) →</button></div>
         </div>
 

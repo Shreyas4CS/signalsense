@@ -856,3 +856,4 @@ ol.easy li::before{content:counter(e);flex:none;width:24px;height:24px;border-ra
 .stepnext{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px;padding-top:16px;border-top:2px dashed var(--line2)}
 .stepnext .btn:disabled{opacity:.45;cursor:not-allowed}
 @media (max-width:560px){.guide{flex-wrap:wrap}.guide .btn{width:100%}.stepnext .btn{flex:1 1 100%}}
+.stage #freeze{touch-action:none}

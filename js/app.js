@@ -345,7 +345,7 @@ function roiBox(W, H, Lgiven){
 function roiFor(src){
   const W=src.videoWidth||src.naturalWidth||src.width, H=src.videoHeight||src.naturalHeight||src.height;
   if (src===SRC) return roiBox(W,H);   // live source: use the locked line
-  const ln=S.lines[0], tape=findTape(src, W, H, ln ? lineOf(ln) : null, ln?.pol);
+  const ln=S.lines[0], tape=findTape(src, W, H, ln ? lineOf(ln) : null, ln?.pol, ln?.col);
   if (!tape) return roiBox(W,H);
   const L = ln && ln.rel ? {a:fromRel(tape, ln.rel.a, W/H), b:fromRel(tape, ln.rel.b, W/H)} : tape;
   return roiBox(W,H,L);
@@ -554,15 +554,29 @@ function fileToImg(f){ return new Promise((res,rej)=>{ const i=new Image(); i.on
    The line can be DARK (black tape on a light road) or LIGHT (white tape / paper on a black road).
    pol = 'dark' | 'light' → look only for that kind (what was trained); anything else → try both, keep the best. */
 const tapeC = document.createElement('canvas'), tapeX = tapeC.getContext('2d', {willReadFrequently:true});
-const POL_NAME = {dark:'black', light:'white'};
-function findTape(src, sw, sh, hint, pol){
+const POL_NAME = {dark:'black', light:'white', vivid:'coloured', color:'coloured'};
+/* a friendly name for a learned tape colour */
+function colorName(h){ const d=h*360; return d<15||d>=340?'red':d<40?'orange':d<70?'yellow':d<165?'green':d<200?'cyan':d<255?'blue':d<290?'purple':'pink'; }
+const tapeName = ln => ln && ln.pol==='color' && ln.col ? colorName(ln.col.h) : (ln && POL_NAME[ln.pol]) || 'tape';
+const hueDist = (a,b) => { const d=Math.abs(a-b)%1; return Math.min(d,1-d); };
+function rgbHue(r,g,b){ const mx=Math.max(r,g,b), mn=Math.min(r,g,b), d=mx-mn; if (!d) return 0; let h = mx===r ? ((g-b)/d)%6 : mx===g ? (b-r)/d+2 : (r-g)/d+4; h/=6; return h<0?h+1:h; }
+function findTape(src, sw, sh, hint, pol, col){
   const W=200, H=Math.max(40, Math.round(W*sh/sw)); tapeC.width=W; tapeC.height=H; tapeX.drawImage(src,0,0,W,H);
   const px=tapeX.getImageData(0,0,W,H).data, N=W*H, gray=new Uint8Array(N), sat=new Uint8Array(N);
   for (let i=0;i<N;i++){ const r=px[i*4], g=px[i*4+1], b=px[i*4+2], mx=Math.max(r,g,b), mn=Math.min(r,g,b);
     gray[i]=(r*.3+g*.59+b*.11)|0; sat[i]=mx ? ((mx-mn)/mx*255)|0 : 0; }
-  const modes = (pol==='dark' || pol==='light') ? [pol] : ['dark','light'];
-  let best=null;
+  // pol: 'dark' / 'light' = black / white tape · 'color' + col = the coloured tape learned from your line · nothing = try all kinds
+  const modes = (pol==='dark' || pol==='light') ? [pol] : (pol==='color' && col) ? ['color'] : ['dark','light','vivid'];
+  let best=null, hue=null;
   for (const m of modes){
+    if (m==='vivid' || m==='color'){   // coloured tape (red, blue, yellow, green …): match by colour, which stays the same in brighter or darker light
+      if (!hue){ hue=new Float32Array(N); for (let i=0;i<N;i++) hue[i]=rgbHue(px[i*4],px[i*4+1],px[i*4+2]); }
+      const g = smooth(m==='vivid' ? sat.map(v=>255-v)
+        : sat.map((v,i)=>{ const close=Math.max(0, 1-hueDist(hue[i], col.h)/.09) * Math.min(1, v/255/Math.max(.12, col.s*.5)); return 255-Math.round(close*255); }), W, H);
+      const r = tapeIn(g, W, H, hint);
+      if (r && (!best || r.score>best.score)) best={...r, pol:m};
+      continue;
+    }
     // turn the picture into "how line-like is each pixel" (low = line):
     // dark → plain brightness · light → inverted "whiteness": the more colour a pixel has, the less it counts as white
     // (so a pale / shiny coloured road – red, yellow, green… – is not mistaken for white tape)
@@ -636,8 +650,8 @@ function alignLines(force){
   if (!force && !S.settings.det.autoAlign){ LW.lock=true; return; }   // follow switched off: keep the line where it was locked
   const A=VW()/VH(); let locked=0;
   for (const ln of S.lines){
-    const cur=lineOf(ln); let r=findTape(SRC, VW(), VH(), ln._tape || cur, ln.pol); if (!r) continue;
-    if (!ln.pol && r.pol && Cal.state!=='calib'){ ln.pol=r.pol; DB.put('lines', plainLine(ln)); }   // older line: remember if it is black or white
+    const cur=lineOf(ln); let r=findTape(SRC, VW(), VH(), ln._tape || cur, ln.pol, ln.col); if (!r) continue;
+    if (!ln.pol && (r.pol==='dark'||r.pol==='light') && Cal.state!=='calib'){ ln.pol=r.pol; DB.put('lines', plainLine(ln)); }   // older line: remember if it is black or white
     if (!ln.rel){   // older line: learn how it sits on the tape the first time we see them together
       if (perpTo(cur, r, A) > .15) continue;
       ln.rel={a:relTo(r, ln.a, A), b:relTo(r, ln.b, A)}; DB.put('lines', plainLine(ln));
@@ -683,7 +697,8 @@ function openFreeze(drawFn, w, h){
   drawFn(LineEd.snap.getContext('2d')); LineEd.pts=[]; LineEd.active=true;
   freeze.classList.remove('hide'); setStageAR(w, h);
   const r = findTape(LineEd.snap, w, h, null);
-  if (r){ LineEd.pts=[r.a, r.b]; toast(`✨ Found the ${POL_NAME[r.pol]} line – the stop line is placed on it. Tap two points to change it.`, 'ok'); }
+  if (r){ LineEd.pts=[r.a, r.b]; toast('✨ Suggested a line on the tape – drag its ends to adjust, or drag on the photo to draw your own', 'ok'); }
+  else toast('Drag on the photo to draw the stop line along your tape');
   drawFreeze(); camUI();
 }
 function closeFreeze(){ $('#st-line')?.classList.remove('editing'); LineEd.active=false; LineEd.pts=[]; freeze.classList.add('hide'); $('#linehelp').classList.add('hide'); $('#saveLineBtn').disabled=true; if (Cam.on) setStageAR(VW(), VH()); camUI(); }
@@ -692,39 +707,72 @@ function drawFreeze(){
   fctx.fillStyle='rgba(26,35,64,.15)'; fctx.fillRect(0,0,w,h);
   const P = LineEd.pts.map(p=>({x:p.x*w, y:p.y*h})), sc = w/640;
   if (P.length===2) drawLine(fctx, P[0], P[1], '#3D6BFF', $('#lineName').value||'Line', sc, true);
-  P.forEach((p,i)=>{ fctx.beginPath(); fctx.arc(p.x,p.y,11*sc,0,7); fctx.fillStyle='#fff'; fctx.fill(); fctx.lineWidth=4*sc; fctx.strokeStyle='#3D6BFF'; fctx.stroke(); fctx.fillStyle='#1A2340'; fctx.font=`700 ${12*sc}px Plus Jakarta Sans`; fctx.textAlign='center'; fctx.textBaseline='middle'; fctx.fillText(i+1,p.x,p.y+1); });
+  P.forEach((p,i)=>{ fctx.beginPath(); fctx.arc(p.x,p.y,15*sc,0,7); fctx.fillStyle='rgba(61,107,255,.18)'; fctx.fill(); fctx.beginPath(); fctx.arc(p.x,p.y,11*sc,0,7); fctx.fillStyle='#fff'; fctx.fill(); fctx.lineWidth=4*sc; fctx.strokeStyle='#3D6BFF'; fctx.stroke(); fctx.fillStyle='#1A2340'; fctx.font=`700 ${12*sc}px Plus Jakarta Sans`; fctx.textAlign='center'; fctx.textBaseline='middle'; fctx.fillText(i+1,p.x,p.y+1); });
   $('#st-line')?.classList.toggle('editing', LineEd.active);
   const lh=$('#linehelp'); lh.classList.toggle('hide', !LineEd.active);
-  lh.textContent = LineEd.pts.length===0 ? 'Tap point 1 of the line' : LineEd.pts.length===1 ? 'Now tap point 2' : 'Looks good? Press “Save line”';
+  lh.textContent = LineEd.pts.length===0 ? 'Drag along the tape to draw the line' : LineEd.pts.length===1 ? 'Now tap the other end' : 'Drag the ends or the line to adjust · then press “Save line”';
   $('#saveLineBtn').disabled = LineEd.pts.length<2;
 }
+/* drawing the line: drag on the photo to draw it · drag a round end to move that end · drag the line to move all of it
+   (or tap one end, then the other). Nothing is snapped unless you press "Snap to tape". */
+const LDrag = { mode:null, i:-1, start:null, orig:null, moved:false };
+function freezePt(e){ const r=freeze.getBoundingClientRect(); return {x:clamp((e.clientX-r.left)/r.width,0,1), y:clamp((e.clientY-r.top)/r.height,0,1), px:r.width, py:r.height}; }
 freeze.addEventListener('pointerdown', e => {
-  if (!LineEd.active) return; const r = freeze.getBoundingClientRect();
-  const p = {x:clamp((e.clientX-r.left)/r.width,0,1), y:clamp((e.clientY-r.top)/r.height,0,1)};
-  if (LineEd.pts.length>=2) LineEd.pts=[]; LineEd.pts.push(p);
-  if (LineEd.pts.length===2){   // snap the two taps onto the tape if there is one nearby
-    const r = findTape(LineEd.snap, freeze.width, freeze.height, {a:LineEd.pts[0], b:LineEd.pts[1]});
-    if (r){ const A=freeze.width/freeze.height, dx=(r.b.x-r.a.x)*A, dy=r.b.y-r.a.y, l=Math.hypot(dx,dy)||1, m={x:(LineEd.pts[0].x+LineEd.pts[1].x)/2, y:(LineEd.pts[0].y+LineEd.pts[1].y)/2};
-      const dist=Math.abs((-dy*(m.x-r.a.x)*A + dx*(m.y-r.a.y))/l);
-      if (dist < .12){ LineEd.pts=[r.a, r.b]; toast(`✨ Snapped to the ${POL_NAME[r.pol]} line`, 'ok'); } }
+  if (!LineEd.active) return; e.preventDefault();
+  const p=freezePt(e), P=LineEd.pts, near=(q)=>Math.hypot((q.x-p.x)*p.px, (q.y-p.y)*p.py);
+  freeze.setPointerCapture?.(e.pointerId);
+  Object.assign(LDrag, {start:p, moved:false, orig:P.map(q=>({...q}))});
+  const end = P.findIndex(q=>near(q) < 28);
+  if (end>=0){ LDrag.mode='end'; LDrag.i=end; return; }
+  if (P.length===2){   // close to the line itself → move the whole line
+    const A=p.px/p.py, dx=(P[1].x-P[0].x)*A, dy=P[1].y-P[0].y, l2=dx*dx+dy*dy||1, t=clamp(((p.x-P[0].x)*A*dx+(p.y-P[0].y)*dy)/l2,0,1);
+    const cx=P[0].x+(P[1].x-P[0].x)*t, cy=P[0].y+(P[1].y-P[0].y)*t;
+    if (Math.hypot((cx-p.x)*p.px,(cy-p.y)*p.py) < 18){ LDrag.mode='move'; return; }
   }
+  if (P.length===1){ LineEd.pts=[P[0], {x:p.x,y:p.y}]; LDrag.mode='end'; LDrag.i=1; drawFreeze(); return; }   // second tap
+  LineEd.pts=[{x:p.x,y:p.y}, {x:p.x,y:p.y}]; LDrag.mode='draw'; LDrag.i=1; drawFreeze();                      // start a new line
+});
+freeze.addEventListener('pointermove', e => {
+  if (!LineEd.active || !LDrag.mode) return;
+  const p=freezePt(e); if (Math.hypot((p.x-LDrag.start.x)*p.px,(p.y-LDrag.start.y)*p.py) > 4) LDrag.moved=true;
+  if (LDrag.mode==='move'){ const dx=p.x-LDrag.start.x, dy=p.y-LDrag.start.y; LineEd.pts=LDrag.orig.map(q=>({x:clamp(q.x+dx,0,1), y:clamp(q.y+dy,0,1)})); }
+  else LineEd.pts[LDrag.i]={x:p.x, y:p.y};
   drawFreeze();
 });
+const endLineDrag = () => {
+  if (!LDrag.mode) return;
+  if (LDrag.mode==='draw' && !LDrag.moved) LineEd.pts=[LineEd.pts[0]];   // just a tap: wait for the other end
+  LDrag.mode=null; drawFreeze();
+};
+freeze.addEventListener('pointerup', endLineDrag); freeze.addEventListener('pointercancel', endLineDrag);
 $('#lineName').addEventListener('input', ()=>LineEd.active && drawFreeze());
 $('#roadUp').addEventListener('change', async e => { const f=e.target.files[0]; e.target.value=''; if(!f) return; const img=await fileToImg(f); const w=Cam.on?VW():img.naturalWidth, h=Cam.on?VH():img.naturalHeight; openFreeze(c=>c.drawImage(img,0,0,w,h), w, h); });
+/* look at the pixels under the drawn line (and beside it) to learn what the tape looks like */
+function learnTape(c, a, b){
+  const w=c.width, h=c.height, d=c.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data;
+  const at=(x,y)=>{ x=clamp(Math.round(x),0,w-1); y=clamp(Math.round(y),0,h-1); const k=(y*w+x)*4; return [d[k],d[k+1],d[k+2]]; };
+  const ax=a.x*w, ay=a.y*h, bx=b.x*w, by=b.y*h, len=Math.hypot(bx-ax,by-ay)||1, nx=-(by-ay)/len, ny=(bx-ax)/len, off=h*.07;
+  const on=[], side=[];
+  for (let i=1;i<40;i++){ const f=i/40, x=ax+(bx-ax)*f, y=ay+(by-ay)*f; on.push(at(x,y)); side.push(at(x+nx*off,y+ny*off), at(x-nx*off,y-ny*off)); }
+  const med=arr=>[0,1,2].map(j=>arr.map(p=>p[j]).sort((p,q)=>p-q)[arr.length>>1]);
+  const [r,g,bb]=med(on), [r0,g0,b0]=med(side), mx=Math.max(r,g,bb), sat=mx?(mx-Math.min(r,g,bb))/mx:0, lum=r*.3+g*.59+bb*.11, lum0=r0*.3+g0*.59+b0*.11;
+  if (sat>.28 && mx>50) return {pol:'color', col:{h:rgbHue(r,g,bb), s:sat}};   // a coloured tape
+  return {pol: lum<lum0 ? 'dark' : 'light'};                                   // a black / grey or white tape
+}
 function saveLine(){
   if (LineEd.pts.length<2) return;
   const t=document.createElement('canvas'); t.width=192; t.height=Math.round(192*freeze.height/freeze.width); t.getContext('2d').drawImage(freeze,0,0,t.width,t.height);
   const ln = {id:uid(), name:($('#lineName').value||'Stop line').trim(), a:LineEd.pts[0], b:LineEd.pts[1], thumb:t.toDataURL('image/jpeg',.75)};
   // remember where the line sits on the tape, so it can follow the tape when the camera moves
-  const A=freeze.width/freeze.height, tape=findTape(LineEd.snap, freeze.width, freeze.height, {a:ln.a, b:ln.b});
-  if (tape && perpTo(ln, tape, A) < .15){ ln.rel={a:relTo(tape, ln.a, A), b:relTo(tape, ln.b, A)}; ln.tapeRef={a:tape.a, b:tape.b}; ln.pol=tape.pol; }
+  const A=freeze.width/freeze.height, look=learnTape(LineEd.snap, ln.a, ln.b); ln.pol=look.pol; if (look.col) ln.col=look.col;
+  const tape=findTape(LineEd.snap, freeze.width, freeze.height, {a:ln.a, b:ln.b}, ln.pol, ln.col);
+  if (tape && perpTo(ln, tape, A) < .15){ ln.rel={a:relTo(tape, ln.a, A), b:relTo(tape, ln.b, A)}; ln.tapeRef={a:tape.a, b:tape.b}; }
   S.lines.push(ln); DB.put('lines', ln); closeFreeze(); renderLines(); renderCounts();
-  toast(`“${esc(ln.name)}” saved${ln.pol?` on the ${POL_NAME[ln.pol]} line`:''} – in Live mode the AI looks for this line 🛣️`, 'ok');
+  toast(`“${esc(ln.name)}” saved on the ${tapeName(ln)} tape${ln.rel?'':' (it stays exactly where you drew it)'} – Live mode watches this line 🛣️`, 'ok');
 }
 function renderLines(){
-  $('#lineList').innerHTML = S.lines.length ? S.lines.map(l=>`<div class="lineitem"><img src="${l.thumb}" alt=""><div class="grow"><b>${esc(l.name)}</b><div class="hint">${l.pol?`Follows the <b>${POL_NAME[l.pol]}</b> line · `:''}Watching for vehicles crossing</div></div><button class="btn sm danger" data-act="delLine" data-id="${l.id}">${icon('i-trash')}Delete</button></div>`).join('')
-    : `<div class="emptyhint">No lines yet. Take a road photo and tap two points.</div>`;
+  $('#lineList').innerHTML = S.lines.length ? S.lines.map(l=>`<div class="lineitem"><img src="${l.thumb}" alt=""><div class="grow"><b>${esc(l.name)}</b><div class="hint">${l.pol?`<b>${tapeName(l)}</b> tape${l.rel?' · follows the tape':' · fixed where drawn'} · `:''}Watching for vehicles crossing</div></div><button class="btn sm danger" data-act="delLine" data-id="${l.id}">${icon('i-trash')}Delete</button></div>`).join('')
+    : `<div class="emptyhint">No lines yet. Take a road photo and drag along your tape.</div>`;
 }
 
 /* =====================================================================
@@ -1175,6 +1223,7 @@ function startCalibration(){
   tracks=[]; Hold.on=false; LW.base={};
   if (!S.lines.length){ Cal.state='noline'; renderCal(); return; }
   S.lines.forEach(l=>{ l._tape=null; });
+  if (!S.settings.det.autoAlign){ S.lines.forEach(l=>{ l._a=l._b=null; }); Object.assign(Cal, {state:'found', hist:[], t0:performance.now(), lostT:0, prog:1}); renderCal(); return; }   // follow switched off: use the line exactly where it was drawn
   Object.assign(Cal, {state:'calib', hist:[], t0:performance.now(), lostT:0, prog:0}); renderCal();
 }
 /* =====================================================================
@@ -1307,7 +1356,7 @@ function calStep(t){
     if (steady>=5){ Cal.state='found'; logEv('✅ Stop line found on the tape', 'var(--green)'); if (Photo.on){ lockLine(); return; } }
     else if (t-Cal.t0>20000) Cal.state='failed';
     renderCal();
-  } else if (Cal.state==='found'){ alignLines(true); }
+  } else if (Cal.state==='found'){ if (S.settings.det.autoAlign) alignLines(true); }
   else if (Cal.state==='locked' || Cal.state==='search'){
     alignLines(false);
     if (LW.lock){ Cal.lostT=0; if (Cal.state==='search'){ Cal.state='locked'; tracks.forEach(tr=>{ tr.side={}; }); LW.base={}; logEv('🎯 Found the stop line again', 'var(--green)'); renderCal(); } }
@@ -1321,7 +1370,7 @@ function renderCal(){
   const box = {
     calib:`<div class="calring" style="--p:${pct}"><span>${pct}%</span></div><div><b>Finding the stop line…</b><p>Hold the camera still, tape in view · <button class="lnk" data-act="useSaved">use saved line</button></p></div>`,
     found:`<div class="calok">✓</div><div><b>Stop line found!</b><p>Take the vehicles <b>off the road</b>, check the line sits on the tape, then lock it. (The AI remembers the empty road.)</p><div class="row" style="margin-top:10px"><button class="btn green" data-act="lockLine">🔒 Lock line &amp; start</button><button class="btn sm" data-act="recal">↻ Recalibrate</button></div></div>`,
-    failed:`<div class="calok bad">!</div><div><b>Can't find the ${S.lines[0]?.pol ? POL_NAME[S.lines[0].pol] : 'tape'} line</b><p>Make sure the camera can see the whole line, with good light.</p><div class="row" style="margin-top:10px"><button class="btn sun" data-act="recal">↻ Try again</button><button class="btn sm" data-act="useSaved">Use the saved line</button></div></div>`,
+    failed:`<div class="calok bad">!</div><div><b>Can't find the ${tapeName(S.lines[0])} tape</b><p>Make sure the camera can see the whole line, with good light.</p><div class="row" style="margin-top:10px"><button class="btn sun" data-act="recal">↻ Try again</button><button class="btn sm" data-act="useSaved">Use the saved line</button></div></div>`,
     noline:`<div class="calok bad">!</div><div><b>No stop line saved yet</b><p>Draw one in Training → Road line, or watch vehicles without a line.</p><div class="row" style="margin-top:10px"><button class="btn blue" data-act="goLine">Draw a line</button><button class="btn sm" data-act="noLineGo">Start without a line</button></div></div>`
   }[st];
   el.classList.toggle('hidden', !box || S.mode!=='live' || !(Cam.on || Photo.on));
@@ -1626,7 +1675,7 @@ document.addEventListener('click', async e => {
     case 'delS': { const c=clsById('s',id); if (!confirm(`Delete “${c.name}” and all its clips?`)) return; S.sClasses=S.sClasses.filter(x=>x.id!==id); S.sSamples.filter(s=>s.cls===id).forEach(s=>DB.del('sounds',s.id)); S.sSamples=S.sSamples.filter(s=>s.cls!==id); Brain.s.stale=true; saveMeta(); renderS(); renderCounts(); break; }
     case 'undoS': { const last=[...S.sSamples].reverse().find(s=>s.cls===id); if (last){ S.sSamples=S.sSamples.filter(s=>s!==last); DB.del('sounds', last.id); Brain.s.stale=true; renderS(); renderCounts(); } break; }
     case 'snapRoad': if (!Cam.on){ toast('Turn the camera on first, or upload a road photo 📷'); return; } openFreeze(c=>c.drawImage(video,0,0,VW(),VH()), VW(), VH()); break;
-    case 'findLine': { if (!LineEd.active){ toast('Take a road photo first'); return; } const r=findTape(LineEd.snap, freeze.width, freeze.height, null); if (r){ LineEd.pts=[r.a,r.b]; drawFreeze(); toast(`✨ Line placed on the ${POL_NAME[r.pol]} line`,'ok'); } else toast('Could not find a black or white line – tap two points instead','warn'); break; }
+    case 'findLine': { if (!LineEd.active){ toast('Take a road photo first'); return; } const hint=LineEd.pts.length===2?{a:LineEd.pts[0],b:LineEd.pts[1]}:null, look=hint?learnTape(LineEd.snap, hint.a, hint.b):{}; const r=findTape(LineEd.snap, freeze.width, freeze.height, hint, look.pol, look.col); if (r){ LineEd.pts=[r.a,r.b]; drawFreeze(); toast(`✨ Snapped onto the ${r.pol==='color'&&look.col?colorName(look.col.h):POL_NAME[r.pol]} tape`,'ok'); } else toast('Could not find the tape here – your drawn line is kept as it is','warn'); break; }
     case 'clearPts': if (LineEd.active){ LineEd.pts=[]; drawFreeze(); } break;
     case 'cancelLine': closeFreeze(); break;
     case 'saveLine': saveLine(); break;
