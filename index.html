@@ -133,7 +133,7 @@
               <g class="carB"><g transform="translate(0 232)"><rect x="0" y="4" width="120" height="40" rx="12" fill="#8B6CFF"/><rect x="34" y="10" width="54" height="28" rx="7" fill="#E3DBFF"/><rect x="4" y="10" width="8" height="8" rx="2" fill="#FFF3B0"/><rect x="4" y="30" width="8" height="8" rx="2" fill="#FFF3B0"/></g></g>
             </svg>
           </div>
-          <div class="scan-bar"><span class="sb-i"><svg><use href="#i-snap"/></svg></span><b>Tracking vehicles…</b><span class="conf">Built-in vision</span></div>
+          <div class="scan-bar"><span class="sb-i"><svg><use href="#i-snap"/></svg></span><b>Tracking vehicles…</b><span class="conf">MediaPipe live</span></div>
         </div>
       </div>
     </div>
@@ -160,7 +160,7 @@
       <div class="models2">
         <div class="mcard b reveal"><span class="tag2"><span class="dot" style="background:var(--blue)"></span>Training mode</span><h3>Feed the machine data</h3><p>You are the teacher. The more varied your examples, the smarter the signal gets.</p>
           <ul><li><i><svg><use href="#i-cam"/></svg></i>Camera on/off and switch between cameras</li><li><i><svg><use href="#i-car"/></svg></i>Label every vehicle photo with a name</li><li><i><svg><use href="#i-road"/></svg></i>Point out the stop line on a road photo</li><li><i><svg><use href="#i-mic"/></svg></i>Record and name traffic sounds with a live dB meter</li></ul></div>
-        <div class="mcard d reveal"><span class="tag2"><span class="dot" style="background:var(--red)"></span>Live mode</span><h3>The signal thinks for itself</h3><p>The app remembers the empty road, then boxes anything new on it – every toy, even ones you never trained.</p>
+        <div class="mcard d reveal"><span class="tag2"><span class="dot" style="background:var(--red)"></span>Live mode</span><h3>The signal thinks for itself</h3><p>Google MediaPipe tracks every vehicle and draws a box around it, even ones you never trained.</p>
           <ul><li><i><svg><use href="#i-snap"/></svg></i>Boxes and names on every vehicle it sees</li><li><i><svg><use href="#i-signal"/></svg></i>Red jumpers across the line add red time</li><li><i><svg><use href="#i-wave"/></svg></i>Honking above your dB limit adds red time</li><li><i><svg><use href="#i-hash"/></svg></i>Countdown on the 4-digit display, gates open and close</li></ul></div>
       </div>
     </div>
@@ -168,7 +168,7 @@
 
   <section class="block" id="ai" style="padding-top:20px">
     <div class="wrap">
-      <div class="sec-head reveal"><span class="eyebrow">Two ways to learn</span><h2>Nearest neighbours, or a neural network</h2><p>Both start the same way: the app turns each vehicle photo into 204 numbers that describe its colours, layout and shape. Then the brain decides.</p></div>
+      <div class="sec-head reveal"><span class="eyebrow">Two ways to learn</span><h2>Nearest neighbours, or a neural network</h2><p>Both start the same way: MediaPipe turns each vehicle into 1024 numbers that describe its shape and colour. Then the brain decides.</p></div>
       <div class="models2">
         <div class="mcard a reveal"><span class="tag2"><span class="dot" style="background:var(--sun)"></span>Way 1</span><h3>K-Nearest Neighbours</h3><p>Remembers every photo. A new vehicle is compared with all of them, and the k most similar photos vote.</p>
           <div class="code-demo"><span class="c"># new toy on the road</span><br><span class="k">closest 3 photos</span> → <span class="v">Car</span>, <span class="v">Car</span>, <span class="v">Bus</span><br><span class="k">vote</span> → <span class="v">Car</span> <span class="n">(67%)</span><br><span class="c"># great with very few photos</span></div></div>
@@ -178,7 +178,7 @@
       <div class="unseen reveal">
         <div class="big">🤔</div>
         <div><h3>Will it know a car it has never seen?</h3>
-          <p><b>Boxing and tracking: yes, always.</b> The empty-road compare finds vehicles without your training, so the stop-line and red-jump rules work for every vehicle. <b>Naming it: only if it looks like what you taught.</b> If you only trained “Car” with one red car, a blue truck may show as “Car (not trained)”. To make it work on new toys:</p>
+          <p><b>Boxing and tracking: yes, always.</b> MediaPipe finds vehicles without your training, so the stop-line and red-jump rules work for every vehicle. <b>Naming it: only if it looks like what you taught.</b> If you only trained “Car” with one red car, a blue truck may show as “Car (not trained)”. To make it work on new toys:</p>
           <ol><li>Make groups by <b>type</b> (Car, Bus, Ambulance), not by one toy.</li><li>Put <b>3–4 different toys</b> in each group, from all sides.</li><li>Use the <b>Neural Network</b> brain, and test with a toy you kept aside.</li></ol></div>
       </div>
     </div>
@@ -524,11 +524,14 @@
           <div class="field" style="--c:var(--lilac)"><label><i></i>Quiet below</label><input type="range" min="20" max="80" data-set="sound.gate" style="--c:var(--lilac)"><span class="val"></span></div>
           <p class="hint">Sounds quieter than this are ignored (the AI says “Quiet”).</p>
           <h4>Camera AI</h4>
+          <div class="field" style="--c:var(--blue)"><label><i></i>Detection confidence</label><input type="range" min="5" max="90" data-set="det.minScore" style="--c:var(--blue)"><span class="val"></span></div>
           <div class="field" style="--c:var(--blue)"><label><i></i>Match strictness</label><input type="range" min="20" max="95" data-set="det.simThresh" style="--c:var(--blue)"><span class="val"></span></div>
           <p class="hint">Higher = the AI only names a vehicle when it is very sure; otherwise it shows “not trained”. Lower it if your new toys are not being named.</p>
           <div class="field" style="--c:var(--blue)"><label><i></i>Max vehicles tracked</label><input type="range" min="1" max="10" data-set="det.maxBoxes" style="--c:var(--blue)"><span class="val"></span></div>
-          <div class="field" style="grid-template-columns:1fr auto"><label style="font-size:15px">Spot red-light jumps with</label><select data-set="det.jumpMode" style="width:auto"><option value="zone">Zone watcher – compares with the empty road, works with any toy, no download (recommended)</option><option value="both">Line-jump AI if trained, otherwise zone watcher</option><option value="track">Follow each vehicle box across the line</option></select></div>
+          <div class="field" style="grid-template-columns:1fr auto"><label style="font-size:15px">Spot red-light jumps with</label><select data-set="det.jumpMode" style="width:auto"><option value="zone">Zone watcher – compares with the empty road, works with any toy, no download (recommended)</option><option value="both">Line-jump AI if trained, otherwise zone watcher</option><option value="track">MediaPipe tracking (old)</option></select></div>
+          <div class="field" style="grid-template-columns:1fr auto"><label style="font-size:15px">Also find vehicles by comparing with the empty road (finds toys on the tape)</label><span class="switch"><input type="checkbox" data-set="det.motion"><span></span></span></div>
           <div class="field" style="grid-template-columns:1fr auto"><label style="font-size:15px">Stop line follows the tape line (black or white) automatically (if the camera moves a little)</label><span class="switch"><input type="checkbox" data-set="det.autoAlign"><span></span></span></div>
+          <div class="field" style="grid-template-columns:1fr auto"><label style="font-size:15px">Box any object (good for toys), not only real-vehicle shapes</label><span class="switch"><input type="checkbox" data-set="det.anyObject"><span></span></span></div>
         </div>
       </div>
       <div class="spane" id="sp-data">
