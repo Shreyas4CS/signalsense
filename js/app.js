@@ -1278,6 +1278,7 @@ function blobDetect(src){
   // the camera brightens / darkens the whole picture by itself – undo that before comparing
   let sc=0, sb=0; for (let i=0;i<n;i+=2){ sc+=d[i*4]+d[i*4+1]+d[i*4+2]; sb+=B[i*3]+B[i*3+1]+B[i*3+2]; }
   const k=clamp(sb/(sc||1), .6, 1.6);
+  const holding = Hold.on || Zone.viol || Judge.viol, parkT = 900;   // ~1 minute at the detection rate
   const differs=(i,j)=>{ const r=d[i*4]*k, g=d[i*4+1]*k, b=d[i*4+2]*k, r0=B[j*3], g0=B[j*3+1], b0=B[j*3+2];
     const s=r+g+b+1, s0=r0+g0+b0+1, dl=Math.abs(s-s0)/3, dc=(Math.abs(r/s-r0/s0)+Math.abs(g/s-g0/s0)+Math.abs(b/s-b0/s0))*255;   // colour change (ignores soft shadows)
     return dc>34 && (s>90 || s0>90) || dl>70; };
@@ -1285,10 +1286,12 @@ function blobDetect(src){
     const x=i%w, y=(i/w)|0;
     // a pixel only counts as "new" if it matches NONE of the empty-road pixels around it:
     // a camera that shakes by a pixel then no longer makes the tape edges look like vehicles
-    let on=differs(i,i);
+    const changed=differs(i,i); let on=changed;
     if (on) for (let dy=-1; dy<=1 && on; dy++) for (let dx=-1; dx<=1; dx++){ if (!dx && !dy) continue; const xx=x+dx, yy=y+dy; if (xx<0||yy<0||xx>=w||yy>=h) continue; if (!differs(i, yy*w+xx)){ on=false; break; } }
-    if (on){ fg[i]=1; if (++BGM.age[i]>380){ for (let j=0;j<3;j++) B[i*3+j]+=(d[i*4+j]-B[i*3+j])*.05; } }  // parked for ~25 s → becomes road
-    else { BGM.age[i]=0; for (let j=0;j<3;j++) B[i*3+j]+=(d[i*4+j]-B[i*3+j])*.03; }                      // slowly follow the light
+    if (on){ fg[i]=1; if (++BGM.age[i]>parkT && !holding){ for (let j=0;j<3;j++) B[i*3+j]+=(d[i*4+j]-B[i*3+j])*.05; } }   // left on the road for ~1 minute → becomes road (never while red is held for it)
+    else if (!changed){ BGM.age[i]=0; for (let j=0;j<3;j++) B[i*3+j]+=(d[i*4+j]-B[i*3+j])*.03; }                    // unchanged pixel: slowly follow the room light
+    // changed, but only explained by a tiny camera shake (e.g. the edge of a vehicle): leave the empty-road memory alone,
+    // otherwise a vehicle standing still is slowly "eaten" from its edges inwards and disappears
   }
   // close small gaps (dilate), then find connected blobs
   const m=new Uint8Array(n);
@@ -1313,20 +1316,24 @@ function blobDetect(src){
    Which side is "wait" is learned from the first vehicle that drives over
    (or set with the "Swap sides" button).
    ===================================================================== */
-const ZONE = { gap:.02, width:.14, on:.12, off:.06 };
+const ZONE = { gap:.02, width:.14, on:.30, off:.15 };   // a piece of the strip is "covered" above 30 %, "clear" again below 15 %
 const Zone = { st:{}, viol:false, rule:null, occ:{}, reset(){ this.st={}; this.viol=false; this.rule=null; this.occ={}; } };
 const zoneMode = () => S.settings.det.jumpMode==='zone' || (S.settings.det.jumpMode==='both' && !judgeActive());
 const zoneOn = () => S.mode==='live' && zoneMode() && SRC===video && BGM.ready && !!S.lines.length;
-/* share of "something new" pixels in the strip on side s (+1/-1) of line ln */
+/* how much of the strip on side s (+1/-1) of line ln is covered by something new.
+   The strip is cut into 24 pieces along the line and the MOST covered piece counts – so a thin toy
+   (a battery, a pencil…) standing in one place counts as much as a wide car. */
+const ZSEG = 24;
 function zoneFill(ln, s){
   const m=BGM.mask; if (!m) return 0;
   const w=BGM.w, h=BGM.h, A=VW()/VH(), L=lineOf(ln), ax=L.a.x*A, ay=L.a.y, bx=L.b.x*A, by=L.b.y, dx=bx-ax, dy=by-ay, l2=dx*dx+dy*dy||1, len=Math.sqrt(l2);
-  let on=0, n=0;
+  const on=new Uint16Array(ZSEG), n=new Uint16Array(ZSEG);
   for (let y=0;y<h;y++){ const py=(y+.5)/h; for (let x=0;x<w;x++){ const px=(x+.5)/w*A;
     const d=(dx*(py-ay)-dy*(px-ax))/len*s; if (d<ZONE.gap || d>ZONE.width) continue;
-    const tp=((px-ax)*dx+(py-ay)*dy)/l2; if (tp<0 || tp>1) continue;
-    n++; if (m[y*w+x]) on++; } }
-  return n ? on/n : 0;
+    const tp=((px-ax)*dx+(py-ay)*dy)/l2; if (tp<0 || tp>=1) continue;
+    const k=(tp*ZSEG)|0; n[k]++; if (m[y*w+x]) on[k]++; } }
+  let best=0; for (let k=0;k<ZSEG;k++){ if (n[k]<4) continue; const f=on[k]/n[k]; if (f>best) best=f; }
+  return best;
 }
 function zoneStep(t){
   if (!BGM.mask || t-(BGM.maskT||0)>500) return;
@@ -1334,7 +1341,7 @@ function zoneStep(t){
     const z = Zone.st[ln.id] || (Zone.st[ln.id] = {occ:{1:false,'-1':false}, run:{1:0,'-1':0}, last:null, clearT:0});
     for (const s of [1,-1]){
       const f=zoneFill(ln, s); Zone.occ[ln.id+':'+s]=f;
-      const want = z.occ[s] ? f>ZONE.off : f>ZONE.on;   // switch on at 12 %, off below 6 % (no flicker)
+      const want = z.occ[s] ? f>ZONE.off : f>ZONE.on;   // switch on at 30 %, off below 15 % (no flicker)
       if (want!==z.occ[s]){ if (++z.run[s] < (want?2:4)) continue; z.occ[s]=want; z.run[s]=0; zoneEdge(ln, z, s, want, t); }
       else z.run[s]=0;
     }
