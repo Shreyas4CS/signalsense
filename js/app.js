@@ -38,7 +38,7 @@ function defaultSettings(){
     ],
     servoDef:{open:90, close:0},
     sound:{calib:100, gate:50},
-    det:{minScore:35, simThresh:55, maxBoxes:5, anyObject:true, autoAlign:true, motion:true, useJudge:true, jumpMode:'both'}
+    det:{minScore:35, simThresh:55, maxBoxes:5, anyObject:true, autoAlign:true, motion:true, useJudge:true, jumpMode:'zone'}
   };
 }
 function defaultRules(){
@@ -59,7 +59,7 @@ const S = {
   jSamples:[],                // line-jump photos {id,cls:'behind'|'crossed'|'empty',vec,thumb}
   pending:[],
   ignore:[],                  // empty-road spots the AI should ignore {x,y,w,h} 0..1                 // captured photos waiting for a label {id,img,sel}
-  mode:'train', step:'veh'
+  mode:'train', step:'line'
 };
 function deepMerge(base, add){
   if (Array.isArray(base)) return Array.isArray(add) ? base.map((b,i)=> add[i]!==undefined ? deepMerge(b, add[i]) : b) : base;
@@ -92,7 +92,7 @@ async function loadAll(){
   for (const o of kv){
     if (o.k==='vClasses') S.vClasses = o.v;
     if (o.k==='sClasses') S.sClasses = o.v;
-    if (o.k==='settings'){ S.settings = deepMerge(defaultSettings(), o.v); if (!S.settings.v3){ S.settings.det.minScore=Math.max(35, S.settings.det.minScore); S.settings.v3=true; } }
+    if (o.k==='settings'){ S.settings = deepMerge(defaultSettings(), o.v); if (!S.settings.v3){ S.settings.det.minScore=Math.max(35, S.settings.det.minScore); S.settings.v3=true; } if (!S.settings.v4){ S.settings.det.jumpMode='zone'; S.settings.v4=true; } }
     if (o.k==='rules' && Array.isArray(o.v)) S.rules = o.v;
     if (o.k==='algo') S.algo = {...S.algo, ...o.v};
     if (o.k==='pending' && Array.isArray(o.v)) S.pending = o.v;
@@ -290,7 +290,9 @@ function detect(src, raw){
 const BgLearn = { until:0, seen:[] , frames:0 };
 function learnBackground(){
   if (!Cam.on){ toast('Turn the camera on first 📷'); return; }
-  if (!MP.ready){ toast('AI vision is still loading – try again in a moment'); loadMP(); return; }
+  if (!MP.ready){   // no MediaPipe needed: just remember how the empty road looks
+    if (SRC===video){ bgCapture(video); LW.base={}; Zone.reset(); toast('Empty road remembered ✔ – vehicles are found by comparing with it', 'ok'); logEv('🛣️ Learned the empty road', 'var(--sun)'); }
+    loadMP(); return; }
   BgLearn.until = performance.now()+3000; BgLearn.seen=[]; BgLearn.frames=0; tracks=[];
   toast('Learning the empty road… keep vehicles off the road for 3 seconds 🛣️');
   const b=$('[data-act="learnBg"]'); b.disabled=true; b.innerHTML='<span class="recring" style="border-color:rgba(61,42,0,.3);border-top-color:#3D2A00"></span>Learning…';
@@ -378,9 +380,23 @@ document.addEventListener('pointerdown', e => { const b=e.target.closest('[data-
   const stop=()=>{ clearTimeout(jHoldT); clearInterval(jHoldI); }; b.addEventListener('pointerleave', stop, {once:true}); document.addEventListener('pointerup', stop, {once:true}); });
 document.addEventListener('change', async e => { const up=e.target.closest('[data-jup]'); if (!up) return; const files=[...up.files]; up.value=''; for (const f of files){ const img=await fileToImg(f); await captureJump(up.dataset.jup, img); } });
 
+/* a vehicle went over the stop line (seen by the Line-jump AI or the zone watcher): count it and run the rules.
+   who = Judge or Zone – whose .viol keeps the red light held until the road past the line is clear again */
+function crossedLine(who, by, ln){
+  setStat('cross', Stats.cross+1);
+  if (Sig.state==='R'){ setStat('viol', Stats.viol+1); const st=$('#stage'); st.classList.remove('viol'); void st.offsetWidth; st.classList.add('viol'); logEv(`🚨 ${by}: a vehicle crossed the line on RED!`, 'var(--red)'); }
+  else logEv(`🚗 ${by}: a vehicle crossed the line`, 'var(--teal)');
+  const now=performance.now();
+  for (const r of S.rules){
+    if (!r.on || r.trigger!=='cross' || (r.when!=='any' && r.when!==Sig.state)) continue;
+    if (r.line && r.line!=='any' && ln && r.line!==ln.id) continue;
+    if (r.action==='holdRed'){ if (Sig.state==='R'){ who.viol=true; who.rule=r.id; r._last=now; toast('Rule: crossed on RED → red stays on until the vehicle goes back', 'bad'); } continue; }
+    if (now-(r._last||-1e9) < (+r.cool||3)*1000) continue; r._last=now; doAction(r, 'cross', {name:ln?.name||'the line', line:ln?.id});
+  }
+}
 /* live: classify the line strip a few times a second, smooth it, and react */
 const Judge = { hist:[], state:null, conf:0, last:0, viol:false, rule:null, armed:false, unsureT:0 };
-function judgeActive(){ return S.settings.det.useJudge && S.settings.det.jumpMode!=='track' && S.jSamples.length>0 && new Set(S.jSamples.map(x=>x.cls)).size>=2 && MP.ready; }
+function judgeActive(){ return S.settings.det.useJudge && S.settings.det.jumpMode==='both' && S.jSamples.length>0 && new Set(S.jSamples.map(x=>x.cls)).size>=2 && MP.ready; }
 function judgeStep(t){
   if (!judgeActive()){ Judge.state=null; return; }
   if (t-Judge.last<300) return; Judge.last=t;
@@ -401,15 +417,7 @@ function judgeStep(t){
   Judge.state=next;
   if (next==='crossed' && Judge.armed){   // a vehicle just went over the line (counted once until it goes back)
     Judge.armed=false;
-    setStat('cross', Stats.cross+1);
-    if (Sig.state==='R'){ setStat('viol', Stats.viol+1); const st=$('#stage'); st.classList.remove('viol'); void st.offsetWidth; st.classList.add('viol'); logEv('🚨 Line-jump AI: a vehicle crossed the line on RED!', 'var(--red)'); }
-    else logEv('🚗 Line-jump AI: a vehicle crossed the line', 'var(--teal)');
-    const now=performance.now();
-    for (const r of S.rules){
-      if (!r.on || r.trigger!=='cross' || (r.when!=='any' && r.when!==Sig.state)) continue;
-      if (r.action==='holdRed'){ if (Sig.state==='R'){ Judge.viol=true; Judge.rule=r.id; r._last=now; toast('Rule: crossed on RED → red stays on until the vehicle goes back', 'bad'); } continue; }
-      if (now-(r._last||-1e9) < (+r.cool||3)*1000) continue; r._last=now; doAction(r, 'cross', {name:S.lines[0]?.name||'the line'});
-    }
+    crossedLine(Judge, 'Line-jump AI', S.lines[0]);
   }
   renderHud();
 }
@@ -678,13 +686,14 @@ function openFreeze(drawFn, w, h){
   if (r){ LineEd.pts=[r.a, r.b]; toast(`✨ Found the ${POL_NAME[r.pol]} line – the stop line is placed on it. Tap two points to change it.`, 'ok'); }
   drawFreeze(); camUI();
 }
-function closeFreeze(){ LineEd.active=false; LineEd.pts=[]; freeze.classList.add('hide'); $('#linehelp').classList.add('hide'); $('#saveLineBtn').disabled=true; if (Cam.on) setStageAR(VW(), VH()); camUI(); }
+function closeFreeze(){ $('#st-line')?.classList.remove('editing'); LineEd.active=false; LineEd.pts=[]; freeze.classList.add('hide'); $('#linehelp').classList.add('hide'); $('#saveLineBtn').disabled=true; if (Cam.on) setStageAR(VW(), VH()); camUI(); }
 function drawFreeze(){
   const w=freeze.width, h=freeze.height; fctx.drawImage(LineEd.snap,0,0);
   fctx.fillStyle='rgba(26,35,64,.15)'; fctx.fillRect(0,0,w,h);
   const P = LineEd.pts.map(p=>({x:p.x*w, y:p.y*h})), sc = w/640;
   if (P.length===2) drawLine(fctx, P[0], P[1], '#3D6BFF', $('#lineName').value||'Line', sc, true);
   P.forEach((p,i)=>{ fctx.beginPath(); fctx.arc(p.x,p.y,11*sc,0,7); fctx.fillStyle='#fff'; fctx.fill(); fctx.lineWidth=4*sc; fctx.strokeStyle='#3D6BFF'; fctx.stroke(); fctx.fillStyle='#1A2340'; fctx.font=`700 ${12*sc}px Plus Jakarta Sans`; fctx.textAlign='center'; fctx.textBaseline='middle'; fctx.fillText(i+1,p.x,p.y+1); });
+  $('#st-line')?.classList.toggle('editing', LineEd.active);
   const lh=$('#linehelp'); lh.classList.toggle('hide', !LineEd.active);
   lh.textContent = LineEd.pts.length===0 ? 'Tap point 1 of the line' : LineEd.pts.length===1 ? 'Now tap point 2' : 'Looks good? Press “Save line”';
   $('#saveLineBtn').disabled = LineEd.pts.length<2;
@@ -847,7 +856,7 @@ function onStatus(str){
   const p = String(str).trim().split(','); if (p[0]!=='S') return;
   const st=p[1], rem=+p[2]||0;
   if (st!==Sig.state || rem>Sig.total){ Sig.total=Math.max(rem,1); }
-  if (st!==Sig.state){ if (st!=='R'){ tracks.forEach(tr=>tr.viol=null); Hold.on=false; Judge.viol=false; } Sig.prevState=Sig.state; Sig.state=st; logEv(st==='R'?'🔴 Light turned RED – gate 1 closes':st==='G'?'🟢 Light turned GREEN – gate 1 opens':'🟡 Light turned YELLOW', st==='R'?'var(--red)':st==='G'?'var(--green)':'var(--sun)', true); }
+  if (st!==Sig.state){ if (st!=='R'){ tracks.forEach(tr=>tr.viol=null); Hold.on=false; Judge.viol=false; Zone.viol=false; } Sig.prevState=Sig.state; Sig.state=st; logEv(st==='R'?'🔴 Light turned RED – gate 1 closes':st==='G'?'🟢 Light turned GREEN – gate 1 opens':'🟡 Light turned YELLOW', st==='R'?'var(--red)':st==='G'?'var(--green)':'var(--sun)', true); }
   const changed = rem!==Sig.remain; Sig.remain=rem; Sig.paused=p[3]==='1'; Sig.sleep=p[4]==='1';
   renderSignal(changed);
 }
@@ -872,7 +881,7 @@ function renderGates(force){
 }
 function renderHud(){
   const st=Sig.state, c = st==='R'?'var(--red)':st==='Y'?'var(--sun)':'var(--green)';
-  $('#hud').innerHTML = (S.mode==='live' && (Cam.on || Photo.on)) ? `<span class="hp" style="--c:${c}"><i></i>${st==='R'?'RED':st==='Y'?'YELLOW':'GREEN'} · ${Sig.remain}s</span>${Mic.on?`<span class="hp" style="--c:var(--lilac)"><i></i>${Math.round(Mic.dbS)} dB</span>`:''}${Hold.on?`<span class="hp" style="--c:var(--red)"><i></i>Holding RED · gate closed</span>`:''}${Judge.state && judgeActive()?(()=>{ const c=JCLASSES.find(k=>k.id===Judge.state); return c ? `<span class="hp" style="--c:${c.color}"><i></i>Line AI: ${c.name} · ${Math.round(Judge.conf*100)}%</span>` : `<span class="hp" style="--c:var(--sun)"><i></i>Line AI: not sure</span>`; })():''}${Cal.state==='locked'?`<span class="hp" style="--c:var(--blue)"><i></i>🔒 Line locked · watching vehicles</span>`:Cal.state==='search'?`<span class="hp" style="--c:var(--sun)"><i></i>Camera moved – finding the line…</span>`:Cal.state==='calib'?`<span class="hp" style="--c:var(--sun)"><i></i>Calibrating…</span>`:''}` : '';
+  $('#hud').innerHTML = (S.mode==='live' && (Cam.on || Photo.on)) ? `<span class="hp" style="--c:${c}"><i></i>${st==='R'?'RED':st==='Y'?'YELLOW':'GREEN'} · ${Sig.remain}s</span>${Mic.on?`<span class="hp" style="--c:var(--lilac)"><i></i>${Math.round(Mic.dbS)} dB</span>`:''}${Hold.on?`<span class="hp" style="--c:var(--red)"><i></i>Holding RED · gate closed</span>`:''}${Judge.state && judgeActive()?(()=>{ const c=JCLASSES.find(k=>k.id===Judge.state); return c ? `<span class="hp" style="--c:${c.color}"><i></i>Line AI: ${c.name} · ${Math.round(Judge.conf*100)}%</span>` : `<span class="hp" style="--c:var(--sun)"><i></i>Line AI: not sure</span>`; })():''}${zoneOn()&&Cal.state==='locked'&&S.lines[0]&&!S.lines[0].behind?`<span class="hp" style="--c:var(--sun)"><i></i>Drive a car over the line once to learn the direction</span>`:''}${Cal.state==='locked'?`<span class="hp" style="--c:var(--blue)"><i></i>🔒 Line locked · watching vehicles</span>`:Cal.state==='search'?`<span class="hp" style="--c:var(--sun)"><i></i>Camera moved – finding the line…</span>`:Cal.state==='calib'?`<span class="hp" style="--c:var(--sun)"><i></i>Calibrating…</span>`:''}` : '';
 }
 
 /* =====================================================================
@@ -932,7 +941,7 @@ function updateTracks(dets, t){
     else if (!wasLost && bd > Math.max(W,H)*.12) best.side={};   // jumped too far in one frame: probably a different object
     Object.assign(best, {x:d.x, y:d.y, w:d.w, h:d.h, cx, cy, cat:d.cat, score:d.score, matched:true, missed:0}); best.seen++;
     // ask the vehicle brain what this box is (twice a second per vehicle)
-    if (S.vSamples.length && t-best.lastCls>500){
+    if (MP.ready && S.vSamples.length && t-best.lastCls>500){
       best.lastCls=t;
       const p = predict('v', embedCanvas(cropTo(SRC, d)));
       // Neural network: trust its probability, be a bit more relaxed on "looks like a photo I saw" (helps unseen toys)
@@ -969,7 +978,7 @@ function sideOf(tr, ln, raw){
 const Hold = { on:false, rule:null, last:0 };
 function holdStep(t){
   let active=null;
-  if (judgeActive()) tracks.forEach(tr=>{ tr.viol=null; });   // the trained Line-jump AI decides – tracking can't keep the light held
+  if (judgeActive() || zoneOn()) tracks.forEach(tr=>{ tr.viol=null; });   // the trained Line-jump AI decides – tracking can't keep the light held
   for (const tr of tracks){
     if (!tr.viol) continue; const ln=S.lines.find(l=>l.id===tr.viol.line); if (!ln){ tr.viol=null; continue; }
     const sd = sideOf(tr, ln);
@@ -978,6 +987,7 @@ function holdStep(t){
   }
   let r = active && S.rules.find(x=>x.id===active.viol.rule && x.on);
   if (!r && Judge.viol) r = S.rules.find(x=>x.id===Judge.rule && x.on);
+  if (!r && Zone.viol) r = S.rules.find(x=>x.id===Zone.rule && x.on);
   if (r && Sig.state==='R' && !Sig.sleep){
     if (!Hold.on){ Hold.on=true; Hold.last=0; logEv(active ? `⛔ RED stays on and the gate stays closed until ${esc(vehName(active))} #${active.id} goes back` : '⛔ RED stays on and the gate stays closed until the vehicle goes back', 'var(--red)'); }
     Hold.rule=r.id;
@@ -985,11 +995,11 @@ function holdStep(t){
   } else if (Hold.on){
     Hold.on=false; Hold.rule=null;
     if (Sig.state==='R') send('REL');   // release: the red finishes, never longer than "Longest allowed"
-    if (!active && !Judge.viol) logEv('✅ Road is clear behind the line – normal timing again', 'var(--green)');
+    if (!active && !Judge.viol && !Zone.viol) logEv('✅ Road is clear behind the line – normal timing again', 'var(--green)');
   }
 }
 function onCross(tr, ln, t, origin){
-  if (judgeActive()) return;   // the trained Line-jump AI counts and decides instead (no double counting)
+  if (judgeActive() || zoneOn()) return;   // the Line-jump AI / zone watcher counts and decides instead (no double counting)   // the trained Line-jump AI counts and decides instead (no double counting)
   tr.flash=t; setStat('cross', Stats.cross+1);
   if (Sig.state==='R'){ setStat('viol', Stats.viol+1); const st=$('#stage'); st.classList.remove('viol'); void st.offsetWidth; st.classList.add('viol'); logEv(`🚨 ${esc(vehName(tr))} #${tr.id} crossed “${esc(ln.name)}” on RED!`, 'var(--red)'); }
   else logEv(`🚗 ${esc(vehName(tr))} #${tr.id} crossed “${esc(ln.name)}”`, 'var(--teal)');
@@ -1053,6 +1063,21 @@ function drawLine(x, a, b, color, name, sc, glow){
   x.fillStyle=color; rr(x, mx-tw/2-10*sc, my-30*sc, tw+20*sc, 22*sc, 11*sc); x.fill();
   x.fillStyle='#fff'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(name, mx, my-19*sc); x.restore();
 }
+/* the two strips of the zone watcher: blue = where vehicles wait, red = past the line (grey until the direction is known) */
+function drawZones(x, ln, W, H, sc){
+  const L=lineOf(ln), ax=L.a.x*W, ay=L.a.y*H, bx=L.b.x*W, by=L.b.y*H, len=Math.hypot(bx-ax,by-ay)||1, nx=-(by-ay)/len, ny=(bx-ax)/len;
+  x.save();
+  for (const s of [1,-1]){
+    const g=ZONE.gap*H*s, wd=ZONE.width*H*s, occ=(Zone.st[ln.id]?.occ||{})[s];
+    const role = !ln.behind ? null : s===ln.behind ? 'wait' : 'past';
+    const col = role==='wait' ? '61,107,255' : role==='past' ? '240,74,90' : '139,149,178';
+    x.beginPath(); x.moveTo(ax+nx*g, ay+ny*g); x.lineTo(bx+nx*g, by+ny*g); x.lineTo(bx+nx*wd, by+ny*wd); x.lineTo(ax+nx*wd, ay+ny*wd); x.closePath();
+    x.fillStyle=`rgba(${col},${occ?.34:.10})`; x.fill(); x.setLineDash([6*sc,6*sc]); x.lineWidth=1.5*sc; x.strokeStyle=`rgba(${col},.7)`; x.stroke(); x.setLineDash([]);
+    const tx=role==='wait'?'WAIT':role==='past'?'PAST LINE':'?', mx=(ax+bx)/2+nx*(g+wd)/2, my=(ay+by)/2+ny*(g+wd)/2;
+    x.font=`800 ${12*sc}px Plus Jakarta Sans`; x.textAlign='center'; x.textBaseline='middle'; x.fillStyle=`rgba(${col},.95)`; x.fillText(tx, mx, my);
+  }
+  x.restore();
+}
 function drawBox(x, b, color, label, sc, alert){
   const {x:X, y:Y, w, h} = b, L = Math.min(w,h)*.22;
   x.save();
@@ -1082,6 +1107,7 @@ function drawOverlay(t){
     octx.save(); octx.setLineDash([5*sc,5*sc]); octx.lineWidth=1.5*sc; octx.strokeStyle='rgba(98,107,137,.55)'; octx.fillStyle='rgba(98,107,137,.10)';
     S.ignore.forEach(z=>{ octx.fillRect(z.x*W,z.y*H,z.w*W,z.h*H); octx.strokeRect(z.x*W,z.y*H,z.w*W,z.h*H); }); octx.restore();
     if (BgLearn.until){ octx.fillStyle='rgba(255,176,32,.18)'; octx.fillRect(0,0,W,H); }
+    if (zoneOn() && (Cal.state==='locked' || Cal.state==='search')) S.lines.forEach(ln=>drawZones(octx, ln, W, H, sc));
     for (const tr of tracks){ if (tr.missed>2) continue;
       const c = tr.label && clsById('v', tr.label), alert = t - tr.flash < 1500 && Sig.state==='R';
       const base = VEHICLE_CATS.has(tr.cat) ? tr.cat[0].toUpperCase()+tr.cat.slice(1) : 'Vehicle';
@@ -1181,6 +1207,7 @@ function blobDetect(src){
   // close small gaps (dilate), then find connected blobs
   const m=new Uint8Array(n);
   for (let y=1;y<h-1;y++) for (let x=1;x<w-1;x++){ const k=y*w+x; if (fg[k]||fg[k-1]||fg[k+1]||fg[k-w]||fg[k+w]) m[k]=1; }
+  BGM.mask=m; BGM.maskT=performance.now();
   const seen=new Uint8Array(n), st=new Int32Array(n), out=[], SW=src.videoWidth||src.naturalWidth||src.width, SH=src.videoHeight||src.naturalHeight||src.height;
   for (let i=0;i<n;i++){ if (!m[i]||seen[i]) continue; let sp=0, cnt=0, x0=w, y0=h, x1=0, y1=0; st[sp++]=i; seen[i]=1;
     while (sp){ const k=st[--sp], x=k%w, y=(k/w)|0; cnt++; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y;
@@ -1192,10 +1219,70 @@ function blobDetect(src){
   }
   BGM.last=out; return out;
 }
+/* =====================================================================
+   ZONE WATCHER – spots red-light jumps without MediaPipe
+   Two strips run along the stop line: the WAIT side and the PAST-THE-LINE side.
+   Each strip is compared with the empty road. Something new in the PAST strip on RED
+   = a red-light jump; the red light is held until that strip is empty again.
+   Which side is "wait" is learned from the first vehicle that drives over
+   (or set with the "Swap sides" button).
+   ===================================================================== */
+const ZONE = { gap:.02, width:.14, on:.12, off:.06 };
+const Zone = { st:{}, viol:false, rule:null, occ:{}, reset(){ this.st={}; this.viol=false; this.rule=null; this.occ={}; } };
+const zoneMode = () => S.settings.det.jumpMode==='zone' || (S.settings.det.jumpMode==='both' && !judgeActive());
+const zoneOn = () => S.mode==='live' && zoneMode() && SRC===video && BGM.ready && !!S.lines.length;
+/* share of "something new" pixels in the strip on side s (+1/-1) of line ln */
+function zoneFill(ln, s){
+  const m=BGM.mask; if (!m) return 0;
+  const w=BGM.w, h=BGM.h, A=VW()/VH(), L=lineOf(ln), ax=L.a.x*A, ay=L.a.y, bx=L.b.x*A, by=L.b.y, dx=bx-ax, dy=by-ay, l2=dx*dx+dy*dy||1, len=Math.sqrt(l2);
+  let on=0, n=0;
+  for (let y=0;y<h;y++){ const py=(y+.5)/h; for (let x=0;x<w;x++){ const px=(x+.5)/w*A;
+    const d=(dx*(py-ay)-dy*(px-ax))/len*s; if (d<ZONE.gap || d>ZONE.width) continue;
+    const tp=((px-ax)*dx+(py-ay)*dy)/l2; if (tp<0 || tp>1) continue;
+    n++; if (m[y*w+x]) on++; } }
+  return n ? on/n : 0;
+}
+function zoneStep(t){
+  if (!BGM.mask || t-(BGM.maskT||0)>500) return;
+  for (const ln of S.lines){
+    const z = Zone.st[ln.id] || (Zone.st[ln.id] = {occ:{1:false,'-1':false}, run:{1:0,'-1':0}, last:null, clearT:0});
+    for (const s of [1,-1]){
+      const f=zoneFill(ln, s); Zone.occ[ln.id+':'+s]=f;
+      const want = z.occ[s] ? f>ZONE.off : f>ZONE.on;   // switch on at 12 %, off below 6 % (no flicker)
+      if (want!==z.occ[s]){ if (++z.run[s] < (want?2:4)) continue; z.occ[s]=want; z.run[s]=0; zoneEdge(ln, z, s, want, t); }
+      else z.run[s]=0;
+    }
+    // hold ends when the strip past the line has been clear for a moment
+    const past = ln.behind ? -ln.behind : null;
+    if (Zone.viol && past && !z.occ[past]){ if (!z.clearT) z.clearT=t; if (t-z.clearT>600){ Zone.viol=false; logEv('↩️ Nothing past the line any more – red can finish now', 'var(--green)'); } }
+    else z.clearT=0;
+  }
+  renderHud();
+}
+function zoneEdge(ln, z, s, on, t){
+  if (!on) return;
+  const other=-s;
+  if (ln.behind){                       // we know the wait side: anything arriving past the line = a crossing
+    if (s===-ln.behind) crossedLine(Zone, 'Zone watcher', ln);
+    return;
+  }
+  // wait side not known yet: learn it from a vehicle that drives from one strip into the other
+  if (!z.occ[other]) { z.last={s, t}; return; }
+  if (z.last && z.last.s===other && t-z.last.t<5000){
+    ln.behind=other; DB.put('lines', plainLine(ln));
+    logEv(`🧭 Learned the direction: vehicles wait on the ${other>0?'first':'second'} side of “${esc(ln.name)}” (use “Swap sides” if wrong)`, 'var(--blue)');
+    crossedLine(Zone, 'Zone watcher', ln);
+  }
+}
+function swapSides(){
+  if (!S.lines.length){ toast('Save a road line first'); return; }
+  S.lines.forEach(ln=>{ ln.behind = ln.behind ? -ln.behind : 1; DB.put('lines', plainLine(ln)); }); Zone.reset();
+  toast('Swapped: the blue strip is where vehicles wait, the red strip is past the line', 'ok');
+}
 /* MediaPipe boxes + empty-road blobs that MediaPipe missed */
 function detectAll(){
-  const dets=detect(SRC);
-  if (!S.settings.det.motion || !BGM.ready || SRC!==video) return dets;   // empty-road compare only works on the live camera
+  const dets = MP.ready ? detect(SRC) : [];
+  if (!(S.settings.det.motion || zoneMode()) || !BGM.ready || SRC!==video) return dets;   // empty-road compare only works on the live camera
   const W=VW(), H=VH();
   let blobs=blobDetect(video);
   if (S.ignore.length) blobs=blobs.filter(b=>S.ignore.every(z=>iou(b,{x:z.x*W,y:z.y*H,w:z.w*W,h:z.h*H})<.35));
@@ -1204,7 +1291,8 @@ function detectAll(){
 }
 
 function lockLine(){
-  if (S.settings.det.motion && SRC===video) bgCapture(video);
+  if ((S.settings.det.motion || zoneMode()) && SRC===video) bgCapture(video);
+  Zone.reset();
   Cal.state='locked'; tracks=[]; LW.base={}; renderCal();
   logEv('🔒 Stop line locked – the AI is now watching for vehicles', 'var(--blue)'); toast('🔒 Line locked – vehicle detection started', 'ok');
 }
@@ -1246,9 +1334,9 @@ function loop(t){
   const live = S.mode==='live' && (Photo.on || (Cam.on && video.readyState>=2));
   if (live && t-(LW.alignT||0)>250){ LW.alignT=t; try{ calStep(t); }catch(e){ console.warn(e); } }
   if (live && Cal.state==='search') holdStep(t);   // keep a red-light hold going while the line is found again
-  if (live && detecting() && MP.ready && t-lastDetT>70){   // vehicles are only detected after the line is locked
+  if (live && detecting() && (MP.ready || zoneMode()) && t-lastDetT>70){   // vehicles are only detected after the line is locked
     lastDetT=t;
-    try{ if (BgLearn.until) bgStep(t); else { updateTracks(detectAll(), t); lineWatch(t); judgeStep(t); } } catch(e){ console.warn(e); }
+    try{ if (BgLearn.until) bgStep(t); else { updateTracks(detectAll(), t); if (zoneOn()) zoneStep(t); else lineWatch(t); judgeStep(t); } } catch(e){ console.warn(e); }
   }
   // redraw the boxes at most ~30 times a second (the AI only updates ~14×/s), and once more when the camera stops
   const camOn = Cam.on || Photo.on;
@@ -1331,6 +1419,7 @@ const fmt = {'timing.green':v=>v+' s','timing.yellow':v=>v+' s','timing.red':v=>
 function paintRange(r){ const p=(r.value-r.min)/(r.max-r.min)*100; r.style.setProperty('--p', p+'%'); }
 function renderSettings(){
   $$('[data-set]').forEach(el=>{ const v=getP(S.settings, el.dataset.set); if (el.type==='checkbox') el.checked=!!v; else { el.value=v; paintRange(el); const val=el.parentElement.querySelector('.val'); if (val) val.textContent=(fmt[el.dataset.set]||String)(v); } });
+  const js=$('#useJudgeSw'); if (js) js.checked = S.settings.det.useJudge && S.settings.det.jumpMode==='both';
   renderCycle(); renderGateCards(); renderDataStats();
 }
 function renderCycle(){ const T=S.settings.timing; $('#cycle').innerHTML = `<div style="flex:${T.green};background:var(--green)">${T.green}s</div><div style="flex:${T.yellow};background:var(--sun)">${T.yellow}s</div><div style="flex:${T.red};background:var(--red)">${T.red}s</div>`; }
@@ -1405,7 +1494,7 @@ function renderDataStats(){ $('#dataStats').innerHTML = `Saved now: <b>${S.vClas
 
 document.addEventListener('input', e => {
   const el=e.target;
-  if (el.dataset.set){ let v = el.type==='checkbox' ? el.checked : +el.value; setP(S.settings, el.dataset.set, v); if (el.type==='range'){ paintRange(el); const val=el.parentElement.querySelector('.val'); if (val) val.textContent=(fmt[el.dataset.set]||String)(v); } if (el.dataset.set.startsWith('timing')) renderCycle(); if (el.dataset.set.startsWith('servoDef')) renderGateCards(); markUnsaved(); }
+  if (el.dataset.set){ let v = el.type==='checkbox' ? el.checked : el.tagName==='SELECT' ? el.value : +el.value; setP(S.settings, el.dataset.set, v); if (el.type==='range'){ paintRange(el); const val=el.parentElement.querySelector('.val'); if (val) val.textContent=(fmt[el.dataset.set]||String)(v); } if (el.dataset.set.startsWith('timing')) renderCycle(); if (el.dataset.set.startsWith('servoDef')) renderGateCards(); markUnsaved(); }
   if (el.dataset.g!==undefined){ const s=S.settings.servos[+el.dataset.g], k=el.dataset.k; s[k] = el.type==='range' ? +el.value : el.value;
     if (el.type==='range'){ paintRange(el); el.previousElementSibling.querySelector('b').textContent=el.value+'°'; const card=el.closest('.gcard'); card.querySelector('.h.o').style.transform=`rotate(${-s.open}deg)`; card.querySelector('.h.c').style.transform=`rotate(${-s.close}deg)`; }
     markUnsaved(); }
@@ -1413,6 +1502,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const el=e.target;
   if (el.dataset.g!==undefined && el.tagName==='SELECT'){ S.settings.servos[+el.dataset.g].mode = el.value; markUnsaved(); }
+  if (el.id==='useJudgeSw'){ S.settings.det.useJudge=el.checked; S.settings.det.jumpMode = el.checked ? 'both' : 'zone'; saveSettingsDB(); renderSettings(); toast(el.checked ? 'Live mode will use your Line-jump AI (once it has photos of at least 2 kinds)' : 'Live mode will use the zone watcher', 'ok'); }
   if (el.id==='algoJ'){ S.algo.j=el.value; Brain.j.stale=true; saveMeta(); renderAI(); renderCounts(); }
   if (el.id==='algoV' || el.id==='algoS'){ S.algo[el.id==='algoV'?'v':'s']=el.value; Brain[el.id==='algoV'?'v':'s'].stale=true; saveMeta(); renderAI(); renderCounts(); }
 });
@@ -1453,10 +1543,21 @@ function setMode(m){
 }
 function movePill(){ const b=$('#modes button[aria-selected="true"]'), p=$('#modes .pill'); p.style.width=b.offsetWidth+'px'; p.style.transform=`translateX(${b.offsetLeft-4}px)`; }
 function setStep(s){ S.step=s; $$('.steps button').forEach(b=>b.setAttribute('aria-selected', b.dataset.step===s)); $$('.step').forEach(x=>x.classList.toggle('on', x.id==='st-'+s)); if (s!=='line') closeFreeze(); if (s==='brain') renderAI(); if (s==='jump') renderSettings(); }
+/* the friendly banner at the top of Training: what is needed, what is optional, what to do next */
+function renderGuide(){
+  const g=$('#trainGuide'); if (!g) return;
+  const hasLine=S.lines.length>0, stale=(Brain.v.stale && S.vSamples.length>0) || (Brain.s.stale && S.sSamples.length>0) || (Brain.j.stale && S.jSamples.length>0);
+  g.className = 'guide ' + (hasLine ? 'ok' : 'start');
+  g.innerHTML = !hasLine
+    ? `<span class="gi">👋</span><div><b>Start here: mark the stop line on your road.</b><br>That is all Live mode needs to spot red-light jumps. Vehicles, Sounds and Line jump are optional extras.</div>`
+    : `<span class="gi">✅</span><div><b>Stop line saved – you are ready for Live mode!</b>${stale?'<br>You added new photos or sounds: press <b>Train AI</b> so the AI learns them.':'<br>Optional: name your vehicles or teach traffic sounds for extra rules.'}</div><button class="btn sm pri" data-gonext="live">Go Live →</button>`;
+  const ln=$('#lineNext'); if (ln) ln.disabled=!hasLine;
+}
 function renderCounts(){
   const set=(id,n,show)=>{ const e=$(id); e.textContent=n; e.classList.toggle('show', show); };
   set('#cnt-veh', S.vSamples.length, S.vSamples.length>0); set('#cnt-line', S.lines.length, S.lines.length>0); set('#cnt-snd', S.sSamples.length, S.sSamples.length>0);
   set('#cnt-jump', S.jSamples.length, S.jSamples.length>0);
+  renderGuide();
   set('#cnt-brain', '!', (Brain.v.stale && S.vSamples.length>0) || (Brain.s.stale && S.sSamples.length>0) || (Brain.j.stale && S.jSamples.length>0));
   renderAI();
 }
@@ -1482,6 +1583,7 @@ document.addEventListener('click', async e => {
   const go = e.target.closest('[data-go]'); if (go){ go.dataset.go==='lab' ? showApp() : showLanding(); return; }
   const mb = e.target.closest('#modes button'); if (mb) return setMode(mb.dataset.mode);
   const sb = e.target.closest('.steps button'); if (sb) return setStep(sb.dataset.step);
+  const nx = e.target.closest('[data-gonext]'); if (nx){ const to=nx.dataset.gonext; if (to==='live'){ if (!S.lines.length){ toast('Save a stop line first (Step 1)', 'warn'); setStep('line'); return; } setMode('live'); window.scrollTo(0,0); } else { setStep(to); $('#v-train .rightcol')?.scrollTo({top:0,behavior:'smooth'}); } return; }
   const tb = e.target.closest('.stabs button'); if (tb){ $$('.stabs button').forEach(b=>b.setAttribute('aria-selected', b===tb)); $$('.spane').forEach(p=>p.classList.toggle('on', p.id==='sp-'+tb.dataset.st)); return; }
   const cb = e.target.closest('[data-crop]'); if (cb) return openCrop(cb.dataset.crop);
   const tp = e.target.closest('[data-tp]'); if (tp){ const p=S.pending.find(x=>x.id===tp.dataset.tp); if (p){ p.sel=!p.sel; savePending(); renderTray(); } return; }
@@ -1500,7 +1602,7 @@ document.addEventListener('click', async e => {
     case 'addV': addClass('v'); break;
     case 'addS': addClass('s'); break;
     case 'delV': { const c=clsById('v',id); if (!confirm(`Delete “${c.name}” and all its photos?`)) return; S.vClasses=S.vClasses.filter(x=>x.id!==id); S.vSamples.filter(s=>s.cls===id).forEach(s=>DB.del('vehicles',s.id)); S.vSamples=S.vSamples.filter(s=>s.cls!==id); Brain.v.stale=true; saveMeta(); renderV(); renderCounts(); break; }
-    case 'capture': capturePhoto(); break;
+    case 'capture': if (S.step==='line' && Cam.on && !LineEd.active){ openFreeze(c=>c.drawImage(video,0,0,VW(),VH()), VW(), VH()); break; } capturePhoto(); break;   // on the Road line step the camera button takes the road photo
     case 'fullscreen': { const w=$('#stageWrap'); if (document.fullscreenElement) document.exitFullscreen(); else (w.requestFullscreen||w.webkitRequestFullscreen).call(w); break; }
     case 'phPrev': showPhoto(Photo.i-1); break;
     case 'phNext': showPhoto(Photo.i+1); break;
@@ -1510,9 +1612,10 @@ document.addEventListener('click', async e => {
     case 'learnBg': if (!detecting()){ toast('Lock the stop line first 🔒'); return; } learnBackground(); break;
     case 'lockLine': lockLine(); break;
     case 'recal': startCalibration(); toast('Calibrating the stop line again…'); break;
+    case 'swapSides': swapSides(); break;
     case 'useSaved': S.lines.forEach(l=>{ l._a=l._b=l._tape=null; }); lockLine(); break;
     case 'goLine': setMode('train'); setStep('line'); break;
-    case 'noLineGo': if (S.settings.det.motion && SRC===video) bgCapture(video); Cal.state='noline-go'; renderCal(); logEv('▶️ Watching vehicles without a stop line', 'var(--blue)'); break;
+    case 'noLineGo': if ((S.settings.det.motion || zoneMode()) && SRC===video) bgCapture(video); Cal.state='noline-go'; renderCal(); logEv('▶️ Watching vehicles without a stop line', 'var(--blue)'); break;
     case 'clearBg': S.ignore=[]; DB.kv('ignore', S.ignore); renderIgnore(); toast('Ignored spots forgotten'); break;
     case 'cropUse': { if (Crop.box){ const targets = $('#cropAll').checked ? S.pending.filter(p=>p.sel||p===Crop.p) : [Crop.p]; targets.forEach(p=>p.box={...Crop.box}); } else Crop.p.box=null; savePending(); renderTray(); $('#cropScrim').classList.remove('on'); break; }
     case 'cropClear': Crop.box=null; drawCrop(); break;

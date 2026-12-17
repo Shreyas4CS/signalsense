@@ -840,3 +840,19 @@ img,video,canvas,svg{max-width:100%}
 @media (max-width:560px){.calib{flex-direction:row;text-align:left}.calib p{font-size:11px}}
 .calib .lnk{font:inherit;font-weight:700;color:var(--blue-d);text-decoration:underline;padding:0;background:none;border:0;cursor:pointer}
 .calib{align-items:center}
+/* ---- friendlier Training mode ---- */
+.guide{display:flex;gap:12px;align-items:center;border-radius:16px;padding:12px 14px;margin:-4px 0 16px;font-size:14px;line-height:1.45}
+.guide.start{background:var(--blue-s);border:2px solid #CFDBFF}
+.guide.ok{background:var(--green-s);border:2px solid #BDEBD3}
+.guide .gi{font-size:22px;flex:none}
+.guide > div{flex:1;min-width:0}
+.guide .btn{flex:none}
+.need{display:inline-block;vertical-align:middle;font:800 11px var(--fb);letter-spacing:.04em;text-transform:uppercase;padding:3px 9px;border-radius:99px;background:var(--red-s);color:var(--red-d);margin-left:6px}
+.need.opt{background:var(--bg2);color:var(--muted)}
+ol.easy{margin:10px 0 14px;padding:0;list-style:none;counter-reset:e;display:grid;gap:8px}
+ol.easy li{counter-increment:e;display:flex;gap:10px;align-items:flex-start;font-size:14.5px;line-height:1.45;background:var(--sun-s);border-radius:12px;padding:9px 12px}
+ol.easy li::before{content:counter(e);flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:#fff;font:800 12.5px var(--fb)}
+#st-line:not(.editing) .when-edit{display:none!important}
+.stepnext{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px;padding-top:16px;border-top:2px dashed var(--line2)}
+.stepnext .btn:disabled{opacity:.45;cursor:not-allowed}
+@media (max-width:560px){.guide{flex-wrap:wrap}.guide .btn{width:100%}.stepnext .btn{flex:1 1 100%}}

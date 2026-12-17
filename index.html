@@ -284,15 +284,35 @@
 
       <div class="card rightcol" style="--i:2">
         <nav class="steps" role="tablist">
-          <button data-step="veh" aria-selected="true" style="--c:var(--peach)"><span class="n"><svg><use href="#i-car"/></svg></span>Vehicles<span class="cnt" id="cnt-veh">0</span></button>
-          <button data-step="line" aria-selected="false" style="--c:var(--blue)"><span class="n"><svg><use href="#i-road"/></svg></span>Road line<span class="cnt" id="cnt-line">0</span></button>
+          <button data-step="line" aria-selected="true" style="--c:var(--blue)"><span class="n"><svg><use href="#i-road"/></svg></span>Road line<span class="cnt" id="cnt-line">0</span></button>
+          <button data-step="veh" aria-selected="false" style="--c:var(--peach)"><span class="n"><svg><use href="#i-car"/></svg></span>Vehicles<span class="cnt" id="cnt-veh">0</span></button>
           <button data-step="snd" aria-selected="false" style="--c:var(--lilac)"><span class="n"><svg><use href="#i-wave"/></svg></span>Sounds<span class="cnt" id="cnt-snd">0</span></button>
           <button data-step="jump" aria-selected="false" style="--c:var(--red)"><span class="n"><svg><use href="#i-signal"/></svg></span>Line jump<span class="cnt" id="cnt-jump">0</span></button>
           <button data-step="brain" aria-selected="false" style="--c:var(--teal)"><span class="n"><svg><use href="#i-brain"/></svg></span>Train AI<span class="cnt" id="cnt-brain">!</span></button>
         </nav>
+        <div class="guide" id="trainGuide"></div>
 
-        <div class="step on" id="st-veh">
-          <h3>Step 1 · Teach the AI your vehicles</h3>
+        <div class="step on" id="st-line">
+          <h3>Step 1 · Mark the stop line <span class="need">Needed</span></h3>
+          <p class="hint">This is the only thing Live mode needs. When a vehicle goes past this line on red, your rules kick in.</p>
+          <ol class="easy"><li><span>Point the camera at your road so the whole tape is visible.</span></li><li><span>Press <b>Take road photo</b>. The app finds the tape and puts the stop line on it.</span></li><li><span>Not right? Tap <b>two points</b> on the photo. Then press <b>Save line</b>.</span></li></ol>
+          <div class="row" style="margin-bottom:12px">
+            <button class="btn blue" data-act="snapRoad"><svg><use href="#i-snap"/></svg>Take road photo</button>
+            <label class="btn"><svg><use href="#i-up"/></svg>Upload photo<input type="file" accept="image/*" hidden id="roadUp"></label>
+            <button class="btn when-edit" data-act="clearPts">Redo points</button>
+            <button class="btn sun when-edit" data-act="findLine">✨ Find tape line</button>
+          </div>
+          <div class="row when-edit">
+            <input type="text" id="lineName" class="grow" value="Stop line" maxlength="24" aria-label="Line name">
+            <button class="btn green" data-act="saveLine" id="saveLineBtn" disabled><svg><use href="#i-check"/></svg>Save line</button>
+            <button class="btn" data-act="cancelLine">Close photo</button>
+          </div>
+          <div class="linelist" id="lineList"></div>
+          <div class="stepnext"><button class="btn pri" data-gonext="live" id="lineNext">Ready! Go to Live mode →</button><button class="btn" data-gonext="veh">Next: name your vehicles (optional) →</button></div>
+        </div>
+
+        <div class="step" id="st-veh">
+          <h3>Step 2 · Name your vehicles <span class="need opt">Optional</span></h3>
           <p class="hint">Make one group per <b>type</b> of vehicle (Car, Bus, Ambulance…). Then capture photos and label them.</p>
           <div class="howto">📸<div><b>1.</b> Press <b>Capture photo</b> (or the Space bar) – photos wait in the tray below. <b>2.</b> Tick the photos and press a group name to <b>label</b> them. Only labelled photos are saved and used for training.<br><b>Tip:</b> hold the toy close so it fills most of the photo, use 3–4 <b>different</b> toys per group, from all sides.</div></div>
           <div class="addrow"><input type="text" id="vName" placeholder="Vehicle type, e.g. Car, Bus, Ambulance" maxlength="24"><button class="btn peach" data-act="addV"><svg><use href="#i-plus"/></svg>Add group</button></div>
@@ -300,28 +320,12 @@
           <div class="testres hidden" id="testRes-v"></div>
           <div class="tray" id="tray"></div>
           <div class="clslist" id="vList"></div>
+          <div class="stepnext"><button class="btn" data-gonext="snd">Next: traffic sounds (optional) →</button><button class="btn pri" data-gonext="brain">Train the AI →</button></div>
         </div>
 
-        <div class="step" id="st-line">
-          <h3>Step 2 · Mark the stop line</h3>
-          <p class="hint">If any vehicle crosses this line on red, the AI notices and your rules kick in.</p>
-          <div class="howto">🛣️<div><b>1.</b> Point the camera at your road. <b>2.</b> Press <b>Take road photo</b> – the app finds the tape line – <b>black or white</b> – and puts the stop line on it ✨. <b>3.</b> Not right? Tap <b>two points</b> near the line and it snaps on. <b>4.</b> Name it and press <b>Save line</b>. The app remembers whether you trained a black or a white line, and in Live mode it finds that same line and keeps following it.</div></div>
-          <div class="row" style="margin-bottom:12px">
-            <button class="btn blue" data-act="snapRoad"><svg><use href="#i-snap"/></svg>Take road photo</button>
-            <label class="btn"><svg><use href="#i-up"/></svg>Upload photo<input type="file" accept="image/*" hidden id="roadUp"></label>
-            <button class="btn" data-act="clearPts">Redo points</button>
-            <button class="btn sun" data-act="findLine">✨ Find tape line</button>
-          </div>
-          <div class="row">
-            <input type="text" id="lineName" class="grow" value="Stop line" maxlength="24">
-            <button class="btn green" data-act="saveLine" id="saveLineBtn" disabled><svg><use href="#i-check"/></svg>Save line</button>
-            <button class="btn" data-act="cancelLine">Close photo</button>
-          </div>
-          <div class="linelist" id="lineList"></div>
-        </div>
 
         <div class="step" id="st-snd">
-          <h3>Step 3 · Teach the AI traffic sounds</h3>
+          <h3>Step 3 · Traffic sounds <span class="need opt">Optional</span></h3>
           <p class="hint">Record 1-second clips. Make a <b>Background</b> group (normal room noise) plus sounds like <b>Horn</b> or <b>Siren</b>.</p>
           <div class="micbox">
             <div class="row" style="margin-bottom:12px">
@@ -334,16 +338,19 @@
           </div>
           <div class="addrow"><input type="text" id="sName" placeholder="Sound name, e.g. Horn, Siren, Background" maxlength="24"><button class="btn lilac" data-act="addS"><svg><use href="#i-plus"/></svg>Add sound</button></div>
           <div class="clslist" id="sList"></div>
+          <div class="stepnext"><button class="btn pri" data-gonext="brain">Train the AI →</button><button class="btn" data-gonext="live">Skip to Live mode →</button></div>
         </div>
 
         <div class="step" id="st-jump">
-          <h3>Step 4 · Teach the AI what a red-light jump looks like</h3>
+          <h3>Step 4 · Line-jump AI <span class="need opt">Optional</span></h3>
+          <div class="note ok" style="margin:8px 0 12px"><span class="ni">💡</span><div>You can skip this step. Live mode already spots red-light jumps with the <b>zone watcher</b>, which compares the road with the empty road and needs no training. Train this only if you want to try an AI that learns from your own photos.</div></div>
           <p class="hint">The AI looks only at the strip of road around your stop line (the dashed box on the camera). Show it each situation and press that button.</p>
           <div class="howto">🚦<div><b>1.</b> Put a car <b>behind</b> the line → press <b>Waiting behind the line</b>. <b>2.</b> Push it <b>over</b> the line → press <b>Crossed the line</b>. <b>3.</b> Take all cars away → press <b>Road empty</b>.<br><b>Tip:</b> 15–25 photos each. Use different cars, different spots along the line, and both a little and a lot over the line. Hold a button to snap several.</div></div>
           <div class="row" style="margin-bottom:12px"><label class="btn sm"><svg><use href="#i-snap"/></svg>🔍 Test a photo<input type="file" accept="image/*" multiple hidden data-test="j"></label><span class="hint">After training, upload a photo to see what the Line-jump AI thinks.</span></div>
           <div class="testres hidden" id="testRes-j"></div>
           <div class="clslist" id="jList"></div>
-          <label class="row" style="margin-top:14px;font-weight:700;font-size:14px"><span class="switch"><input type="checkbox" data-set="det.useJudge"><span></span></span>Use this Line-jump AI in Live mode</label>
+          <label class="row" style="margin-top:14px;font-weight:700;font-size:14px"><span class="switch"><input type="checkbox" id="useJudgeSw"><span></span></span>Use this Line-jump AI in Live mode (instead of the zone watcher)</label>
+          <div class="stepnext"><button class="btn pri" data-gonext="brain">Train the AI →</button><button class="btn" data-gonext="live">Skip to Live mode →</button></div>
         </div>
 
         <div class="step" id="st-brain">
@@ -373,6 +380,7 @@
           <div class="progress"><i id="trainBar"></i></div>
           <div class="brainviz" id="brainviz"></div>
           <div class="explain" id="explain"></div>
+          <div class="stepnext"><button class="btn pri" data-gonext="live">Go to Live mode →</button></div>
         </div>
       </div>
     </section>
@@ -398,6 +406,7 @@
             <button class="btn sm hidden" data-act="recal" id="recalBtn" style="margin-left:auto">↻ Recalibrate line</button>
             <button class="btn sm sun" data-act="learnBg" title="Take all vehicles off the road, then press"><svg><use href="#i-road"/></svg>Learn empty road</button>
             <button class="btn sm hidden" data-act="clearBg" id="clearBgBtn"></button>
+            <button class="btn sm" data-act="swapSides" title="Blue strip = where vehicles wait, red strip = past the line. Press if they are the wrong way round.">⇅ Swap sides</button>
             <button class="btn sm" data-act="resetStats">Reset counters</button>
           </div>
         </div>
@@ -518,7 +527,7 @@
           <div class="field" style="--c:var(--blue)"><label><i></i>Match strictness</label><input type="range" min="20" max="95" data-set="det.simThresh" style="--c:var(--blue)"><span class="val"></span></div>
           <p class="hint">Higher = the AI only names a vehicle when it is very sure; otherwise it shows “not trained”. Lower it if your new toys are not being named.</p>
           <div class="field" style="--c:var(--blue)"><label><i></i>Max vehicles tracked</label><input type="range" min="1" max="10" data-set="det.maxBoxes" style="--c:var(--blue)"><span class="val"></span></div>
-          <div class="field" style="grid-template-columns:1fr auto"><label style="font-size:15px">Spot red-light jumps with</label><select data-set="det.jumpMode" style="width:auto"><option value="both">Line-jump AI if trained, otherwise tracking (recommended)</option><option value="track">Tracking only</option></select></div>
+          <div class="field" style="grid-template-columns:1fr auto"><label style="font-size:15px">Spot red-light jumps with</label><select data-set="det.jumpMode" style="width:auto"><option value="zone">Zone watcher – compares with the empty road, works with any toy, no download (recommended)</option><option value="both">Line-jump AI if trained, otherwise zone watcher</option><option value="track">MediaPipe tracking (old)</option></select></div>
           <div class="field" style="grid-template-columns:1fr auto"><label style="font-size:15px">Also find vehicles by comparing with the empty road (finds toys on the tape)</label><span class="switch"><input type="checkbox" data-set="det.motion"><span></span></span></div>
           <div class="field" style="grid-template-columns:1fr auto"><label style="font-size:15px">Stop line follows the tape line (black or white) automatically (if the camera moves a little)</label><span class="switch"><input type="checkbox" data-set="det.autoAlign"><span></span></span></div>
           <div class="field" style="grid-template-columns:1fr auto"><label style="font-size:15px">Box any object (good for toys), not only real-vehicle shapes</label><span class="switch"><input type="checkbox" data-set="det.anyObject"><span></span></span></div>
